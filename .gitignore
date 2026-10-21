@@ -1,1 +1,7 @@
 /target
+
+*.bin
+*.o
+
+qemu.log
+link.map
