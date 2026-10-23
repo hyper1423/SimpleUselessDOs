@@ -1,13 +1,14 @@
 BINS = src/mbr.bin src/stage2/stage2.bin
 ASMFLAGS = -i./src/
-QEMUFLAGS = -d int -no-reboot -M smm=off
 
-KERNEL_LBA_OFFSET = 2048
+KERNEL_ELF = ./test.elf
+# KERNEL_LBA_OFFSET = 2048
 
-image.bin: $(BINS)
-	dd bs=512 if=src/mbr.bin of=$@
-	dd bs=512 if=src/stage2/stage2.bin seek=1 of=$@
-	dd bs=512 if=deadbeef seek=2048 of=$@
+.PHONY: run
+
+boot.bin: $(BINS) $(KERNEL_ELF)
+	cp src/mbr.bin $@
+	dd bs=512 if=src/stage2/stage2.bin seek=1 of=$@ conv=notrunc
 
 
 
@@ -35,8 +36,6 @@ src/stage2/stage2.bin: .EXTRA_PREREQS = $(STAGE2_LD_SCRIPT)
 %.o: %.asm
 	nasm $(ASMFLAGS) -f elf64 $< -o $@
 
-run: image.bin
-	qemu-system-x86_64 $(QEMUFLAGS) -drive format=raw,file=image.bin
 
 clean:
 	rm -f *.bin $(BINS)

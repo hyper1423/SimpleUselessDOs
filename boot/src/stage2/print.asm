@@ -1,6 +1,6 @@
 section .text16
 bits 16
-global print16, itoa
+global print16, itoa16
 
 ; void print16(char* si): Print a null-terminated string si
 print16:
@@ -23,8 +23,8 @@ print16:
     pop ax
     ret
 
-; void itoa(char* edi, int eax): Convert eax to string and save at edi
-itoa:
+; void itoa16(char* edi, int eax): Convert eax to string and save at edi
+itoa16:
     test eax, eax
     jnz .nz
 
@@ -34,7 +34,7 @@ itoa:
     
     mov eax, 1
     ret
-    
+
 .nz:
     push ecx
     push edx
@@ -130,10 +130,12 @@ print32:
 
 section .text64
 bits 64
-global print64
+global print64, itoa64
 
-; void print64(u64 rdi, u8* rsi): Print a null-terminated string rsi at VGA offset rdi
+; u64 print64(u64 rdi, u8* rsi): Print a null-terminated string rsi at VGA offset rdi
+; returns how many chars were written (excluding \0)
 print64:
+    mov rcx, rsi
     lea rdi, [2*edi + VGA_ADDR]
 
     mov ah, I_LIKE_THIS_COLOR
@@ -146,5 +148,69 @@ print64:
     jmp .loop
 
 .loop_end:
+    lea rax, [rsi-1]
+    sub rax, rcx
+    ret
 
+
+; void itoa64(char* rdi, u64 rsi): Convert esi to string and save at edi
+itoa64:
+    test rsi, rsi
+    jnz .nz
+
+    ; early return when zero
+    mov byte [rdi], '0'
+    mov byte [rdi+1], 0
+    
+    mov rax, 1
+    ret
+
+.nz:
+    ; init loop counters
+    mov rcx, rdi
+    mov rax, rsi
+
+    ; base-10
+    mov r8, 10
+
+.loop_div:
+    ; div by 10
+    xor rdx, rdx
+    div r8
+
+    ; add '0' to the remainder to convert to ASCII, and store
+    add dl, '0'
+    mov [rcx], dl
+    inc rcx
+
+    ; break if rax == 0
+    test rax, rax
+    jnz .loop_div
+
+    ; calculate return value
+    mov rax, rcx
+    sub rax, rdi
+
+    ; null terminator at one-past-the-last
+    mov byte [rcx], 0
+    dec rcx ; make inclusive
+    mov rdx, rdi
+
+.loop_rev:
+    ; rdx starts at the beginning, rcx starts at the end (inclusive)
+    ; two pointers my beloved
+
+    ; juggling
+    mov r8b, [rcx]
+    mov r9b, [rdx]
+    mov [rcx], r9b
+    mov [rdx], r8b
+
+    ; break if rdx and rcx met
+    inc rdx
+    dec rcx
+    cmp rdx, rcx
+    jl .loop_rev
+
+    ; return
     ret

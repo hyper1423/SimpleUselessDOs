@@ -9,6 +9,7 @@ extern SEL_CODE16, SEL_CODE32
 
 str_unreal db 0xA, 0xD, 0xA, 0xD, "Hey we're back to 16 bits!", 0xA, 0xD, 0x0
 str_fail_size_too_large db "Requrested LBA offset too large! Halting.", 0xA, 0xD, 0x0
+str_fail_bios_ah_nonzero db "Frick!!! BIOS call failed! Halting.", 0xA, 0xD, 0x0
 
 str_hit db "Boundary hit!", 0xA, 0xD, 0x0
 
@@ -47,7 +48,7 @@ load_disk:
 section .text16
 bits 16
 
-extern print16, itoa
+extern print16, itoa16
 
 
 global unreal_load
@@ -129,7 +130,7 @@ unreal_load:
     lea ecx, [eax-1]
     
 
-
+%define MOONG_TAENG_I
 %ifdef MOONG_TAENG_I
     ; debug
     push edx
@@ -139,7 +140,7 @@ unreal_load:
     mov edi, 0x3000
 
     mov eax, esi
-    call itoa
+    call itoa16
     mov edx, edi
 
     add edi, eax
@@ -147,7 +148,7 @@ unreal_load:
     inc edi
     
     lea eax, [ecx]
-    call itoa
+    call itoa16
     mov word [edi+eax], 0x0D0A
     mov edi, edx
     
@@ -191,7 +192,8 @@ unreal_load:
     test edi, edi
     jnz .loop_load
 
-.loop_end:
+; LOOP END
+
     add esp, 8  ; fixed arguments
 
     pop edi
@@ -221,8 +223,12 @@ call_bios:
     xor edx, edx
     div dword [esp+18]
     cmp eax, 256 ; if it doesn't fit in a single byte, halt
-    jge .halt
+    jl .size_ok
 
+    mov si, str_fail_size_too_large
+    jmp .halt_error
+
+.size_ok:
     mov dh, dl              ; cylinder
     mov ch, al              ; head
 
@@ -241,7 +247,13 @@ call_bios:
     mov bx, UNREAL_BUF_BX   ; destination   [  :bx]
 
     int 13h                 ; Go!
+    test ah, ah
+    jz .bios_ok
 
+    mov si, str_fail_bios_ah_nonzero
+    jmp .halt_error
+
+.bios_ok:
     pop es
     pop bx
 
@@ -259,7 +271,7 @@ call_bios:
     ; loop while edi < ecx
     add ecx, edi
 
-.transfer:
+.loop_transfer:
     ; note: cannot use lodsd/stosd because of 16-bit code messing with 16-bit addresses >:(
     mov eax, [esi]
     mov [edi], eax
@@ -267,16 +279,14 @@ call_bios:
     add edi, 4
     
     cmp edi, ecx
-    jl .transfer
+    jl .loop_transfer
 
-.transfer_end:
 
     pop edi
     pop esi
 
     ret
 
-.halt:
-    mov si, str_fail_size_too_large
+.halt_error:
     call print16
     jmp $

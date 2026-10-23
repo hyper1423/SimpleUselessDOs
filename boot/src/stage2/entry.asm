@@ -82,8 +82,8 @@ prot_entry:
     mov ebp, stack
 
     push dword 1024
-    push dword 2048
-    push dword 0x100000
+    push dword KERNEL_LBA_OFFSET
+    push dword 0x200000
     call load_disk
     add esp, 12
 
@@ -93,12 +93,8 @@ prot_entry:
     add esp, 8
 
     ; fill page table entries
-    push pml4
+    ; & set page map level 4 pointer
     call prep_paging
-    add esp, 4
-
-    ; set page map level 4 pointer
-    mov eax, pml4   ; page_table.inc
     mov cr3, eax
 
     ; enable PAE
@@ -107,7 +103,7 @@ prot_entry:
     mov cr4, edx
 
     ; set Long Mode Enable flag
-    mov ecx, 0xC000_0080 ; it's a 8 not 0!!!
+    mov ecx, 0xC000_0080 ; it's an 8 not 0!!!
     rdmsr
     or eax, (1 << 8)
     wrmsr
@@ -125,44 +121,47 @@ prot_entry:
 
     jmp SEL_CODE64:long_entry
 
-    ; hlt
-
 
 PG_ADDR_MASK equ 0x000f_ffff_ffff_f000
 PG_PRESENT equ 1 << 0
 PG_READ_WRITE equ 1 << 1
 PG_PAGE_SIZE equ 1 << 7
 
-global prep_paging
+; u8* prep_paging()
 prep_paging:
-    push ebp
-    mov ebp, esp
-
-    ; PML4 points to PML3(PDPT)
-    mov edi, [esp+8]
-    lea eax, [edi+4096]
+    ; PML4 points to PDPT
+    mov eax, pml3
     or eax, PG_READ_WRITE | PG_PRESENT
-    mov [edi], eax
+    mov [pml4], eax
     
-    ; PML3 points to PML2(PDT)
-    add edi, 4096
-    lea eax, [edi+4096]
+    ; PDPT points to PDT
+    mov eax, pml2
     or eax, PG_READ_WRITE | PG_PRESENT
-    mov [edi], eax
+    mov [pml3], eax
 
-    ; PML2 should point to PML1(PT)
+    ; PDT should point to PT
     ; but just use a 2 MiB page and stop here
-    add edi, 4096
-    mov eax, 0
-    or eax, PG_PAGE_SIZE | PG_READ_WRITE | PG_PRESENT
-    mov [edi], eax
+    mov eax, PG_PAGE_SIZE | PG_READ_WRITE | PG_PRESENT
+    mov [pml2], eax
 
-    pop ebp
+    ; map 2 gigs in higher half!
+    mov eax, pml3_high
+    or eax, PG_READ_WRITE | PG_PRESENT
+    mov [pml4 + 8*511], eax
+
+    mov eax, PG_PAGE_SIZE | PG_READ_WRITE | PG_PRESENT
+    mov [pml3_high + 8*510], eax
+    add eax, 1 << 30
+    mov [pml3_high + 8*511], eax
+
+    ; return pml4
+    mov eax, pml4
+
     ret
 
 
 section .data
-str_long_entry db "I'm Long!", 0
+str_long_entry db "I'm Long! Loading ELF...", 0
 
 section .text64
 bits 64
@@ -173,5 +172,15 @@ long_entry:
     mov rdi, 80
     mov rsi, str_long_entry
     call print64
+    
+    mov rdi, 0xffff_ffff_8020_0000
+    mov rax, [rdi]
+    
+    call load_elf
+    ; hlt
+
+    ; here we go, leap of faith
+    ; let's meet on the other side
+    call rax
 
     hlt

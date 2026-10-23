@@ -26,6 +26,7 @@ SECTIONS {
     }
 
     /* BSS doesn't really make sense here */
+    /* 이상한거 아닙니다 block starting symbol의 약자입니다 */
     /* .bss : {
         *(COMMON);
         *(.bss);

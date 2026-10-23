@@ -1,7 +1,10 @@
-/target
+target/
+Cargo.lock
 
 *.bin
 *.o
 
 qemu.log
 link.map
+
+.vscode/
