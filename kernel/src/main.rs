@@ -1,35 +1,49 @@
 #![cfg_attr(not(test), no_std)]
 #![no_main]
 
-mod vga;
+mod arch;
+mod io;
+mod utils;
+mod alloc;
+
+use core::fmt::Write;
+use arch::default;
 
 #[unsafe(no_mangle)]
-fn _start() {
-    write_str(0, "Hello!".as_bytes(), 15);
-    panic!("aa");
+fn _start() -> ! {
+    let mut state = default::arch_init();
+    // state.tty.write_str("Hello!").unwrap();
+    lemmetestsomething(&mut state.tty);
+
+    // loop {
+    //     state.tty.backspace().unwrap();
+    //     for _ in 0..1000000 {}
+    // }
+    // panic!("Asdf");
     loop {};
-}
-
-fn write_char(offset: usize, char: u8, color: u8) {
-    let word = ((color as u16) << 8) | (char as u16);
-    unsafe {
-        core::ptr::write_volatile(
-            (0xB8000 as *mut u16).wrapping_add(offset), 
-            word
-        );
-    }
-}
-
-fn write_str(offset: usize, string: &[u8], color: u8) {
-    for (i, ch) in string.iter().enumerate() {
-        write_char(offset+i, *ch, color);
-    }
 }
 
 use core::panic::PanicInfo;
 
+use crate::arch::x86_64::vga::{VgaTextMode, lemmetestsomething};
+
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    write_str(915, "YOU DIED".as_bytes(), 0b01001111);
+    let logger = default::TTY_UNLOCKED.get();
+
+    unsafe {
+        (*logger).seek(0);
+        writeln!(*logger, "Kernel panicked!").unwrap();
+        writeln!(*logger, "Message: {}", info.message()).unwrap();
+        write!(*logger, "Location: ").unwrap();
+        if let Some(location) = info.location() {
+            writeln!(*logger, "{}", location).unwrap();
+        } else {
+            writeln!(*logger, "(not provided)").unwrap();
+        }
+        (*logger).seek(916);
+        writeln!(*logger, "YOU DIED").unwrap();
+    }
+
     loop {}
 }

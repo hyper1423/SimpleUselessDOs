@@ -30,5 +30,5 @@ run: image.bin
 
 clean:
 	make -C boot clean
-	cargo clean --manifest-path=kernel/Cargo.toml
+	cd kernel && cargo clean
 	rm image.bin

@@ -162,6 +162,7 @@ prep_paging:
 
 section .data
 str_long_entry db "I'm Long! Loading ELF...", 0
+str_returned db "Noo you're not supposed to return!", 0
 
 section .text64
 bits 64
@@ -177,10 +178,13 @@ long_entry:
     mov rax, [rdi]
     
     call load_elf
-    ; hlt
 
     ; here we go, leap of faith
     ; let's meet on the other side
     call rax
+
+    mov rdi, 160
+    mov rsi, str_returned
+    call print64
 
     hlt
