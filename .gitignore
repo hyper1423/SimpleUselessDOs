@@ -8,3 +8,4 @@ qemu.log
 link.map
 
 .vscode/
+.VSCodeCounter/

@@ -1,48 +1,44 @@
 #![cfg_attr(not(test), no_std)]
 #![no_main]
+#![warn(missing_debug_implementations)]
 
-mod arch;
-mod io;
-mod utils;
-mod alloc;
+pub use sudo;
 
 use core::fmt::Write;
-use arch::default;
+use sudo::arch::default;
+use sudo::io::{stdio, log};
 
 #[unsafe(no_mangle)]
 fn _start() -> ! {
-    let mut state = default::arch_init();
-    // state.tty.write_str("Hello!").unwrap();
-    lemmetestsomething(&mut state.tty);
+    stdio::set_stdout(default::stdout_device());
+    log::warn!("Warning? Don't worry");
 
-    // loop {
-    //     state.tty.backspace().unwrap();
-    //     for _ in 0..1000000 {}
-    // }
-    // panic!("Asdf");
+    let mut state = default::arch_init();
+
+    default::test(&mut state);
+    // state.idt_state.get_idt_mut().unwrap().
+    // panic!();
     loop {};
 }
 
 use core::panic::PanicInfo;
 
-use crate::arch::x86_64::vga::{VgaTextMode, lemmetestsomething};
-
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     let logger = default::TTY_UNLOCKED.get();
-
+    
     unsafe {
         (*logger).seek(0);
         writeln!(*logger, "Kernel panicked!").unwrap();
-        writeln!(*logger, "Message: {}", info.message()).unwrap();
+        writeln!(*logger).unwrap();
+        writeln!(*logger, "{}", info.message()).unwrap();
+        writeln!(*logger).unwrap();
         write!(*logger, "Location: ").unwrap();
         if let Some(location) = info.location() {
             writeln!(*logger, "{}", location).unwrap();
         } else {
             writeln!(*logger, "(not provided)").unwrap();
         }
-        (*logger).seek(916);
-        writeln!(*logger, "YOU DIED").unwrap();
     }
 
     loop {}

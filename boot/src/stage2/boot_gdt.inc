@@ -1,3 +1,6 @@
+; The kernel requires GDT aligned to 8 bytes
+align 8
+
 boot_gdt_begin:
 
 ; needed for whatever backward compatibility reason (smh)

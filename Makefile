@@ -3,7 +3,7 @@ TARGET_ARCH = x86_64-unknown-none
 KERNEL_LBA_OFFSET = 2048
 
 BOOT_BIN = boot/boot.bin
-KERNEL_ELF = kernel/target/$(TARGET_ARCH)/debug/kernel
+KERNEL_ELF = kernel/target/$(TARGET_ARCH)/debug/sudo
 
 # 16 cylinder disk
 IMAGE_SIZE = $$((512 * 63 * 16 * 16))

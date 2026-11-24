@@ -287,3 +287,63 @@ impl TryFrom<usize> for ScanCode {
         Self::try_from_usize(value)
     }
 }
+
+impl ScanCode {
+    pub fn is_ascii(&self) -> bool { self.to_ascii().is_some() }
+    pub fn to_ascii(&self) -> Option<u8> {
+        match self {
+            ScanCode::Num1KeyDown => Some(b'1'),
+            ScanCode::Num2KeyDown => Some(b'2'),
+            ScanCode::Num3KeyDown => Some(b'3'),
+            ScanCode::Num4KeyDown => Some(b'4'),
+            ScanCode::Num5KeyDown => Some(b'5'),
+            ScanCode::Num6KeyDown => Some(b'6'),
+            ScanCode::Num7KeyDown => Some(b'7'),
+            ScanCode::Num8KeyDown => Some(b'8'),
+            ScanCode::Num9KeyDown => Some(b'9'),
+            ScanCode::Num0KeyDown => Some(b'0'),
+            ScanCode::MinusKeyDown => Some(b'-'),
+            ScanCode::EqualKeyDown => Some(b'='),
+            ScanCode::BackspaceKeyDown => Some(b'\x08'),
+            ScanCode::TabKeyDown => Some(b'\t'),
+            ScanCode::QKeyDown => Some(b'q'),
+            ScanCode::WKeyDown => Some(b'w'),
+            ScanCode::EKeyDown => Some(b'e'),
+            ScanCode::RKeyDown => Some(b'r'),
+            ScanCode::TKeyDown => Some(b't'),
+            ScanCode::YKeyDown => Some(b'y'),
+            ScanCode::UKeyDown => Some(b'u'),
+            ScanCode::IKeyDown => Some(b'i'),
+            ScanCode::OKeyDown => Some(b'o'),
+            ScanCode::PKeyDown => Some(b'p'),
+            ScanCode::SquareBracketLeftKeyDown => Some(b'['),
+            ScanCode::SquareBracketRightKeyDown => Some(b']'),
+            ScanCode::EnterKeyDown => Some(b'\n'),
+            ScanCode::AKeyDown => Some(b'a'),
+            ScanCode::SKeyDown => Some(b's'),
+            ScanCode::DKeyDown => Some(b'd'),
+            ScanCode::FKeyDown => Some(b'f'),
+            ScanCode::GKeyDown => Some(b'g'),
+            ScanCode::HKeyDown => Some(b'h'),
+            ScanCode::JKeyDown => Some(b'j'),
+            ScanCode::KKeyDown => Some(b'k'),
+            ScanCode::LKeyDown => Some(b'l'),
+            ScanCode::SemicolonKeyDown => Some(b';'),
+            ScanCode::SingleQuoteKeyDown => Some(b'\''),
+            ScanCode::BacktickKeyDown => Some(b'`'),
+            ScanCode::BackslashKeyDown => Some(b'\\'),
+            ScanCode::ZKeyDown => Some(b'z'),
+            ScanCode::XKeyDown => Some(b'x'),
+            ScanCode::CKeyDown => Some(b'c'),
+            ScanCode::VKeyDown => Some(b'v'),
+            ScanCode::BKeyDown => Some(b'b'),
+            ScanCode::NKeyDown => Some(b'n'),
+            ScanCode::MKeyDown => Some(b'm'),
+            ScanCode::CommaKeyDown => Some(b','),
+            ScanCode::PeriodKeyDown => Some(b'.'),
+            ScanCode::SlashKeyDown => Some(b'/'),
+            ScanCode::SpaceKeyDown => Some(b' '),
+            _ => None,
+        }
+    }
+}

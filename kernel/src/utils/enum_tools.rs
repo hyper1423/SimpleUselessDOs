@@ -1,4 +1,23 @@
-// #[macro_export]
+macro_rules! count {
+    () => { 0usize };
+    ($first:expr $(, $suffix:expr)* $(,)?) => { count!($($suffix),*) + 1usize };
+}
+
+macro_rules! dupe {
+    (const $i:ident: $T:ty; [$($x:expr),+ $(,)?]; $body:block) => {{
+        $({ const $i: $T = $x; $body })+
+    }};
+    (const $i:ident: $T:ty; [$($x:expr),+ $(,)?] * $mul:expr; $body:block) => {{
+        $({ const $i: $T = $x * $mul; $body })+
+    }};
+    (const $i:ident: $T:ty; $base:ident + [$($x:expr),+ $(,)?]; $body:block) => {{
+        $({ const $i: $T = $base + $x; $body })+
+    }};
+    (const $i:ident: $T:ty; $base:ident + [$($x:expr),+ $(,)?] * $mul:expr; $body:block) => {{
+        $({ const $i: $T = $base + $x * $mul; $body })+
+    }};
+}
+
 macro_rules! enum_with_match {
     ($(#[$attr:meta])* pub enum $enum_name:ident { $($name:ident $(= $value:expr)?),* $(,)? }) => {
         $(#[$attr])*
@@ -16,12 +35,9 @@ macro_rules! enum_with_match {
                 }
             }
         }
-    }
+    };
 }
 
+pub(crate) use count;
+pub(crate) use dupe;
 pub(crate) use enum_with_match;
-
-// #[proc_macro_derive(EnumMatch)]
-// pub fn derive_enum_match() {
-
-// }

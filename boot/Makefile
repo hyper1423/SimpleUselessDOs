@@ -31,11 +31,10 @@ src/stage2/stage2.bin: $(STAGE2_OBJS)
 	ld -T $(STAGE2_LD_SCRIPT) -Map=link.map $^ -o $@
 src/stage2/stage2.bin: .EXTRA_PREREQS = $(STAGE2_LD_SCRIPT)
 
-
-
 %.o: %.asm
 	nasm $(ASMFLAGS) -f elf64 $< -o $@
-
+src/stage2/entry.o: src/stage2/boot_gdt.inc src/stage2/page_table.inc
+src/stage2/load_elf.o: src/stage2/elf_header.inc
 
 clean:
 	rm -f *.bin $(BINS)
