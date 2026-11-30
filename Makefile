@@ -28,6 +28,10 @@ QEMUFLAGS = -d int -no-reboot -no-shutdown -M smm=off
 run: image.bin
 	qemu-system-x86_64 $(QEMUFLAGS) -drive format=raw,file=image.bin
 
+debug: image.bin
+	nohup qemu-system-x86_64 -s -S $(QEMUFLAGS) -drive format=raw,file=image.bin > qemu.log &
+	gdb $(KERNEL_ELF) --tui -q -ex="target remote localhost:1234" -ex="winheight src 4" -ex="b main.rs:33"
+
 clean:
 	make -C boot clean
 	cd kernel && cargo clean

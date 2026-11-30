@@ -7,6 +7,12 @@ use core::cell::UnsafeCell;
 use core::ops::{Deref, DerefMut, Drop};
 use core::sync::atomic::Ordering;
 
+macro_rules! reentrance {
+    ($self:expr) => {{
+        unimplemented!("Reentrance detected! self = {:#?}", core::any::type_name_of_val($self));
+    }};
+}
+
 // --------------------
 
 #[derive(Debug)]
@@ -28,7 +34,7 @@ impl<T> SpinLock<T> {
 
     pub fn lock(&self) -> LockGuard<'_, T> {
         while self.lock.swap(true, Ordering::Acquire) {
-            unimplemented!("Reentrance detected!");
+            reentrance!(self);
         }
         LockGuard {
             inner: &self.inner,
@@ -43,7 +49,7 @@ impl<T> SpinLock<T> {
                 lock: &self.lock
             })
         } else {
-            unimplemented!("Reentrance detected!");
+            reentrance!(self);
             Err(())
         }
     }
@@ -113,7 +119,7 @@ impl SpinOnce {
 
     pub fn wait(&self) {
         while !self.completed.load(Ordering::Acquire) {
-            unimplemented!("Reentrance detected!");
+            reentrance!(self);
         }
     }
 }
@@ -358,9 +364,9 @@ unsafe impl<T> Sync for UnsafeSync<T> {}
 
 
 macro_rules! take_once {
-    ($s:ty { $($k:ident : $v:expr),* $(,)? }) => {
+    ($T:ty, $value:expr) => {
         
-        impl $s {
+        impl $T {
             pub fn take() -> Option<Self> {
                 use crate::utils::sync::SpinOnce;
                 
@@ -368,7 +374,7 @@ macro_rules! take_once {
 
                 let mut value = None;
                 INIT.call_once(|| {
-                    value = Some(Self { $($k:$v),* });
+                    value = Some($value);
                 });
                 value
             }

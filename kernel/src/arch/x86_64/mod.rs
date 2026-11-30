@@ -1,10 +1,11 @@
 pub mod init;
+pub mod cpu;
 pub mod vga;
 pub mod vga_const;
 pub mod asm;
 pub mod ps2;
 pub mod scancode;
-pub mod reg;
 pub mod gdt;
 pub mod interrupts;
+pub mod scheduling;
 pub mod addr_map;

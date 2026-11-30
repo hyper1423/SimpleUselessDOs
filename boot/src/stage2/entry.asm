@@ -56,9 +56,10 @@ section .data
 
 dq 0x12345678
 
+; we don't need a large stack for bootloading
 global stack
 stack_bottom:
-    times 16384 db 0
+    times 1024 db 0
 stack:
 
 str_prot_entry db "Entered protected mode!", 0x0
@@ -178,6 +179,10 @@ long_entry:
     mov rax, [rdi]
     
     call load_elf
+
+    ; move stack
+    mov rsp, 0xffff_ffff_8020_0000
+    mov rbp, rsp
 
     ; here we go, leap of faith
     ; let's meet on the other side

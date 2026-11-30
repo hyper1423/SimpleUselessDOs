@@ -1,24 +1,16 @@
 // use crate::arch::x86_64::gdt::CodeDesc;
 
-use core::arch::asm;
-use core::mem::{ManuallyDrop, MaybeUninit};
-use core::ptr::NonNull;
 
-use crate::arch::default::Tty;
-use crate::arch::x86_64::gdt::{Desc, Gdt, GdtContext, GdtState, GdtUnsized, SegContext};
-use crate::arch::x86_64::interrupts::idt::IdtState;
+// use crate::arch::x86_64::interrupts::idt::IdtState;
 use crate::arch::x86_64::interrupts::init::init_interrupts;
-use crate::arch::x86_64::interrupts::pic::Pic8259;
-use crate::arch::x86_64::{addr_map, interrupts, ps2};
 use crate::arch::x86_64::vga::{VgaTextMode, VgaTty};
-use crate::io::log;
-use crate::utils::mem::{FixedBox, unsize};
+// use crate::io::log;
 
 #[derive(Debug)]
 pub struct ArchState {
-    pub gdt_state: GdtState,
-    pub idt_state: IdtState,
-    pub pic: Pic8259,
+    // pub gdt_state: GdtState,
+    // pub idt_state: IdtState,
+    // pub pic: Pic8259,
 }
 
 pub fn stdout_device() -> VgaTty {
@@ -27,20 +19,19 @@ pub fn stdout_device() -> VgaTty {
 }
 
 pub fn arch_init() -> ArchState {
-    let int_init = init_interrupts();
+    let _int_init = init_interrupts();
 
     ArchState {
-        gdt_state: GdtState::take().expect("Segment Register already taken"),
-        idt_state: int_init.idt_state,
-        pic: int_init.pic,
+        // gdt_state: GdtState::take().expect("Segment Register already taken"),
+        // idt_state: int_init.idt_state,
+        // pic: int_init.pic,
     }
 }
 
-pub fn test(state: &mut ArchState) {
-    let mut asdf = 1234;
-    log::error!("{asdf} asdf");
-    unsafe { asdf += *(0x11111110002000 as *const i32); }
-    unsafe {
+pub fn test(_state: &mut ArchState) {
+    // let mut asdf = 1234;
+    // log::error!("{asdf} asdf");
+    //unsafe {
         // asm!("int 0xD");
         // asm!("int 0xD");
         // asm!("int 0xD");
@@ -49,9 +40,7 @@ pub fn test(state: &mut ArchState) {
         // asm!("div rcx");
         // let num = *(0x1_2312_3123 as *const i32);
         // asm!("mov rax, [0x01]", out("rax") _);
-    }
-    
-    log::error!("{asdf} asdf");
+    //}
 
     // let mut gdtr = seg_reg.get_gdtr_mut();
     // let gdt: Gdt<5> = {

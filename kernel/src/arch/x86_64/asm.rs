@@ -162,5 +162,33 @@ pub fn sidt() -> IdtInfo {
     }
 }
 
+#[inline(always)]
 pub unsafe fn sti() { unsafe { asm!("sti"); } }
-pub unsafe fn cli() { unsafe { asm!("cli"); } }
+pub fn cli() { unsafe { asm!("cli"); } }
+
+#[derive(Debug)]
+pub struct Rflags(u64);
+
+pub fn read_rflags() -> Rflags {
+    unsafe {
+        let res: u64;
+        asm!(
+            "pushfq",
+            "pop {}",
+            out(reg) res,
+        );
+        Rflags(res)
+    }
+}
+
+#[derive(Debug)]
+pub enum FlagBit {
+    Cf = 0,
+    Pf = 2,
+    Af = 4,
+    If = 9,
+}
+
+pub fn bit_of_flag(flags: Rflags, bit: FlagBit) -> bool {
+    (flags.0 & (1 << bit as usize)) != 0
+}

@@ -1,12 +1,23 @@
-use crate::{arch::x86_64::asm::{cli, inb, outb, sti}, utils::sync::{LockGuard, SpinLock, SpinOnceLock, take_once}};
+use crate::{arch::{default::IntGuard, x86_64::{asm::{inb, outb}, cpu::get_current_cpu, interrupts::entry::InterruptStackFrame}}, io::log, utils::sync::{LockGuard, SpinLock, SpinOnceLock, take_once}};
 
 #[derive(Debug)]
 pub struct Pic8259 {
-    _priv: ()
+    // INVARIANTS:
+    // Let A = master_offset..master_offset+8
+    // Let B = slave_offset..slave_offset+8
+    // - x in A is a valid u8
+    // - y in B is a valid u8
+    // - A intersection B is empty
+    master_offset: u8,
+    slave_offset: u8,
+
+    // use this to enable/disable
+    // int_guard: Option<IntGuard>,
 }
 
-take_once!(Pic8259 {
-    _priv: (),
+take_once!(Pic8259, Pic8259 {
+    master_offset: 0,
+    slave_offset: 8,
 });
 
 impl Pic8259 {
@@ -16,6 +27,10 @@ impl Pic8259 {
     const SLAVE_DATA: u16 = 0x00A1;
 
     pub unsafe fn remap(&mut self, master_offset: u8, slave_offset: u8) {
+        assert!(master_offset <= u8::MAX - 7, "master_offset out of range");
+        assert!(slave_offset <= u8::MAX - 7, "slave_offset out of range");
+        assert!(master_offset.abs_diff(slave_offset) >= 8, "master_offset and slave_offset overlaps");
+
         // SAFETY: https://www.brokenthorn.com/Resources/OSDevPic.html
         unsafe {
             // ICW1: start initializing
@@ -37,12 +52,40 @@ impl Pic8259 {
             outb(Self::MASTER_DATA, 0b00000001);    // just x86
             outb(Self::SLAVE_DATA, 0b00000001);     // just x86
         }
+        // panic!();
+
+        self.master_offset = master_offset;
+        self.slave_offset = slave_offset;
+    }
+
+    pub fn get_mapped_idx(&self, idx: usize) -> usize {
+        fn in_range(offset: u8, idx: usize) -> bool {
+            (offset..offset+8).contains(&(idx as u8))
+        }
+
+        // INVARIANTS: master IRQ ranges and slave IRQ ranges are disjoint
+        if in_range(self.master_offset, idx) { idx - self.master_offset as usize }
+        else if in_range(self.slave_offset, idx) { idx - self.slave_offset as usize + 8 }
+        else { panic!("idx {idx} is not a mapped IRQ") }
     }
 
     /// Equivalent to sti
-    pub fn enable(&mut self) { unsafe { sti(); } }
-    /// Equivalent to cli
-    pub fn disable(&mut self) { unsafe { cli(); } }
+    /// # Warning
+    /// Before enabling, this PIC must be registered via `register_pic()`. May panic otherwise.
+    /// Also, since IRQs use PIC, access to PIC must be `IntGuard`ed separately.
+    /// # Safety
+    /// This may cause UB such as stack corruption when called unmapped!
+    /// For example, unmapped IRQ may raise 0xD which is, unfortunately, also the vector for `#GP`.
+    /// Since `#GP` assumes an error code on the stack, which isn't present, the stack is corrupted.
+    // pub unsafe fn enable(&mut self) {
+    //     assert_eq!(get_current_cpu::<1>().id, 0, "Can be called from CPU0 only");
+    //     self.int_guard = None;
+    // }
+    // /// Clear the interrupt flag.
+    // pub fn disable(&mut self) {
+    //     assert_eq!(get_current_cpu::<3>().id, 0, "Can be called from CPU0 only");
+    //     self.int_guard = Some(IntGuard::new());
+    // }
 
     pub fn get_mask(&self) -> u16 {
         ((self.get_mask_slave() as u16) << 8) | self.get_mask_master() as u16
@@ -124,44 +167,52 @@ impl Pic8259 {
     }
 
     /// don't call this manually
-    unsafe fn send_eoi_master(&mut self) {
+    fn send_eoi_master(&mut self) {
         // SAFETY: the caller ensures this EOI is well-timed
         unsafe { outb(Self::MASTER_CMD, 0x20); }
     }
     /// don't call this manually
-    unsafe fn send_eoi_slave(&mut self) {
+    fn send_eoi_slave(&mut self) {
         // SAFETY: the caller ensures this EOI is well-timed
         unsafe { outb(Self::SLAVE_CMD, 0x20); }
     }
 }
 
-struct IrqContext<'a> {
-    pic: &'a mut Pic8259,
+#[derive(Debug)]
+pub struct IrqContext<'a> {
+    pic: LockGuard<'a, Pic8259>,
     irq: u8,
 }
 
 impl IrqContext<'_> {
-}
-
-impl Drop for IrqContext<'_> {
-    fn drop(&mut self) {
+    pub fn is_spurious(&self) -> bool {
         if self.irq == 7 || self.irq == 15 {
             // 7 or 15 may be spurious IRQs... or not
             if (self.pic.get_isr() & (1 << self.irq)) == 0 {
                 // spurious (not present in ISR)
-                return
+                return true;
             }
         }
-
-        // SAFETY: no other IRQs are running at the moment because self.pic is &mut
-        unsafe {
-            self.pic.send_eoi_master();
-            if self.irq >= 8 { self.pic.send_eoi_slave(); } // cascade
-        }
+        return false;
     }
 }
 
+impl Drop for IrqContext<'_> {
+    fn drop(&mut self) {
+        // Spurious IRQs don't need EOI
+        if self.is_spurious() { return; }
+
+        // No other IRQs are running at the moment because self.pic is &mut
+        // (and there is only one PIC in the machine so it's boom boom otherwise)
+        self.pic.send_eoi_master();
+        if self.irq >= 8 { self.pic.send_eoi_slave(); } // cascade
+    }
+}
+
+pub type IrqHandler = fn(&IrqContext, &InterruptStackFrame) -> ();
+pub type IrqTable = [Option<IrqHandler>; 16];
 static PIC: SpinOnceLock<SpinLock<Pic8259>> = SpinOnceLock::new();
+static IRQ_TABLE: SpinLock<IrqTable> = SpinLock::new([None; 16]);
 
 pub fn register_pic(pic: Pic8259) {
     PIC.set(SpinLock::new(pic)).expect("PIC is already set");
@@ -171,6 +222,28 @@ pub fn lock_pic() -> LockGuard<'static, Pic8259> {
     PIC.get().expect("PIC is not registered").lock()
 }
 
-fn pic_interrupt(idx: usize) {
-    let pic = lock_pic();    
+// pub fn set_irq_handler(idx: usize, f: Option<IrqHandler>) {
+//     IRQ_TABLE.lock()[idx] = f;
+// }
+
+pub fn get_irq_table() -> LockGuard<'static, IrqTable> { IRQ_TABLE.lock() }
+
+
+pub fn dispatch(idx: usize, isf: &InterruptStackFrame) {
+    let _guard = IntGuard::new();
+    let pic = lock_pic();
+    let mapped_idx = pic.get_mapped_idx(idx);
+    let f = IRQ_TABLE.lock()[mapped_idx];
+    match f {
+        Some(f) => {
+            // We hold IrqContext out here to prevent f from dropping it on its own
+            let context = IrqContext {
+                pic,
+                irq: idx as u8,
+            };
+            f(&context, isf);
+            drop(context);
+        }
+        None => log::error!("IRQ{mapped_idx} handler (raw: {idx}) not present! Not sending EOI by default"),
+    }
 }

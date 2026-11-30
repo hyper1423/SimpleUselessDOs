@@ -23,23 +23,23 @@ const DESC_BIT_E: u64 = 1 << 43;
 
 // use core::slice::slice_from_raw_parts_mut;
 
-use core::marker::PhantomData;
-use core::mem::{replace};
 use core::ops::{Deref, DerefMut};
-use core::ptr::{NonNull, slice_from_raw_parts, slice_from_raw_parts_mut};
+use core::ptr::{slice_from_raw_parts, slice_from_raw_parts_mut};
 
-use crate::arch::x86_64::reg::Gdtr;
 use crate::utils::mem::FixedBox;
-use crate::utils::sync::{SpinOnce, take_once};
 use crate::arch::x86_64::asm::*;
 
 #[derive(Debug)]
 #[repr(transparent)]
-pub struct GdtInner<T: ?Sized> {
-    data: T
+pub struct Gdt<const N: usize> {
+    data: [u64; N]
 }
-pub type Gdt<const N: usize> = GdtInner<[u64; N]>;
-pub type GdtUnsized = GdtInner<[u64]>;
+
+#[derive(Debug)]
+#[repr(transparent)]
+pub struct GdtUnsized {
+    data: [u64]
+}
 
 
 impl<const N: usize> Gdt<N> {
@@ -117,119 +117,119 @@ pub struct GdtContext {
     pub seg_reg: SegContext,
 }
 
-#[derive(Debug)]
-pub struct GdtState {
-    gdtr: Gdtr,
-    _seg_reg: PhantomData<[u16; 6]>,
-}
+// #[derive(Debug)]
+// pub struct GdtState {
+//     gdtr: Gdtr,
+//     _seg_reg: PhantomData<[u16; 6]>,
+// }
 
-take_once!(GdtState {
-    gdtr: Gdtr::take().expect("Gdtr must not be taken"),
-    _seg_reg: PhantomData
-});
+// take_once!(GdtState {
+//     gdtr: Gdtr::take().expect("Gdtr must not be taken"),
+//     _seg_reg: PhantomData
+// });
 
-impl GdtState {
-    /// If you need to modify GDT, use replace_context or get_gdtr_mut
-    pub fn get_gdt(&self) -> &GdtUnsized { self.get_gdtr().get() }
+// impl GdtState {
+//     /// If you need to modify GDT, use replace_context or get_gdtr_mut
+//     pub fn get_gdt(&self) -> &GdtUnsized { self.get_gdtr().get() }
 
-    pub fn get_gdtr(&self) -> &Gdtr { &self.gdtr }
+//     pub fn get_gdtr(&self) -> &Gdtr { &self.gdtr }
 
-    /// HYPER UNSAFE: modifying GDT may cause #GP
-    pub unsafe fn get_gdtr_mut(&mut self) -> &mut Gdtr { &mut self.gdtr }
+//     /// HYPER UNSAFE: modifying GDT may cause #GP
+//     pub unsafe fn get_gdtr_mut(&mut self) -> &mut Gdtr { &mut self.gdtr }
 
-    /// HYPER UNSAFE: modifying GDT may cause #GP
-    /// Assign new GDT and invalidate selector caches
-    /// Make sure the GDT context is valid
-    pub unsafe fn replace_context(&mut self, ctx: GdtContext) -> GdtContext {
-        // SAFETY: given GDT is valid, and we're going to replace segment registers real quick
-        let prv_gdt = unsafe { self.gdtr.replace(ctx.gdt) };
-        let ret = GdtContext {
-            gdt: prv_gdt,
-            seg_reg: self.read_seg()
-        };
-        // SAFETY: given segment registers are valid
-        unsafe { self.write_seg(ctx.seg_reg); }
-        ret
-    }
+//     /// HYPER UNSAFE: modifying GDT may cause #GP
+//     /// Assign new GDT and invalidate selector caches
+//     /// Make sure the GDT context is valid
+//     pub unsafe fn replace_context(&mut self, ctx: GdtContext) -> GdtContext {
+//         // SAFETY: given GDT is valid, and we're going to replace segment registers real quick
+//         let prv_gdt = unsafe { self.gdtr.replace(ctx.gdt) };
+//         let ret = GdtContext {
+//             gdt: prv_gdt,
+//             seg_reg: self.read_seg()
+//         };
+//         // SAFETY: given segment registers are valid
+//         unsafe { self.write_seg(ctx.seg_reg); }
+//         ret
+//     }
 
-    pub fn read_seg(&self) -> SegContext {
-        SegContext {
-            cs: self.read_cs(),
-            ds: self.read_ds(),
-            es: self.read_es(),
-            fs: self.read_fs(),
-            gs: self.read_gs(),
-            ss: self.read_ss(),
-        }
-    }
+//     pub fn read_seg(&self) -> SegContext {
+//         SegContext {
+//             cs: self.read_cs(),
+//             ds: self.read_ds(),
+//             es: self.read_es(),
+//             fs: self.read_fs(),
+//             gs: self.read_gs(),
+//             ss: self.read_ss(),
+//         }
+//     }
     
-    pub fn read_cs(&self) -> u16 { read_cs() }
-    pub fn read_ds(&self) -> u16 { read_ds() }
-    pub fn read_es(&self) -> u16 { read_es() }
-    pub fn read_fs(&self) -> u16 { read_fs() }
-    pub fn read_gs(&self) -> u16 { read_gs() }
-    pub fn read_ss(&self) -> u16 { read_ss() }
+//     pub fn read_cs(&self) -> u16 { read_cs() }
+//     pub fn read_ds(&self) -> u16 { read_ds() }
+//     pub fn read_es(&self) -> u16 { read_es() }
+//     pub fn read_fs(&self) -> u16 { read_fs() }
+//     pub fn read_gs(&self) -> u16 { read_gs() }
+//     pub fn read_ss(&self) -> u16 { read_ss() }
 
-    /// HYPER UNSAFE: may result in a triple fault
-    pub unsafe fn write_seg(&mut self, ctx: SegContext) {
-        // SAFETY: the context is assumed valid
-        unsafe {
-            self.write_cs(ctx.cs);
-            self.write_ds(ctx.ds);
-            self.write_es(ctx.es);
-            self.write_fs(ctx.fs);
-            self.write_gs(ctx.gs);
-            self.write_ss(ctx.ss);
-        }
-    }
+//     /// HYPER UNSAFE: may result in a triple fault
+//     pub unsafe fn write_seg(&mut self, ctx: SegContext) {
+//         // SAFETY: the context is assumed valid
+//         unsafe {
+//             self.write_cs(ctx.cs);
+//             self.write_ds(ctx.ds);
+//             self.write_es(ctx.es);
+//             self.write_fs(ctx.fs);
+//             self.write_gs(ctx.gs);
+//             self.write_ss(ctx.ss);
+//         }
+//     }
 
-    /// HYPER UNSAFE: may result in a triple fault
-    pub unsafe fn write_cs(&mut self, offset: u16) {
-        unsafe {
-            self.validate_code(offset);
-            write_cs(offset as u16)
-        };
-    }
-    pub unsafe fn write_ds(&mut self, offset: u16) {
-        unsafe {
-            self.validate_data(offset);
-            write_ds(offset as u16)
-        };
-    }
-    pub unsafe fn write_es(&mut self, offset: u16) {
-        unsafe {
-            self.validate_data(offset);
-            write_es(offset as u16)
-        };
-    }
-    pub unsafe fn write_fs(&mut self, offset: u16) {
-        unsafe {
-            self.validate_data(offset);
-            write_fs(offset as u16)
-        };
-    }
-    pub unsafe fn write_gs(&mut self, desc_idx: u16) {
-        unsafe {
-            self.validate_data(desc_idx);
-            write_gs(desc_idx as u16)
-        };
-    }
-    pub unsafe fn write_ss(&mut self, offset: u16) {
-        unsafe {
-            self.validate_data(offset);
-            write_ss(offset as u16)
-        };
-    }
+//     /// HYPER UNSAFE: may result in a triple fault
+//     pub unsafe fn write_cs(&mut self, offset: u16) {
+//         unsafe {
+//             self.validate_code(offset);
+//             write_cs(offset as u16)
+//         };
+//     }
+//     pub unsafe fn write_ds(&mut self, offset: u16) {
+//         unsafe {
+//             self.validate_data(offset);
+//             write_ds(offset as u16)
+//         };
+//     }
+//     pub unsafe fn write_es(&mut self, offset: u16) {
+//         unsafe {
+//             self.validate_data(offset);
+//             write_es(offset as u16)
+//         };
+//     }
+//     pub unsafe fn write_fs(&mut self, offset: u16) {
+//         unsafe {
+//             self.validate_data(offset);
+//             write_fs(offset as u16)
+//         };
+//     }
+//     pub unsafe fn write_gs(&mut self, desc_idx: u16) {
+//         unsafe {
+//             self.validate_data(desc_idx);
+//             write_gs(desc_idx as u16)
+//         };
+//     }
+//     pub unsafe fn write_ss(&mut self, offset: u16) {
+//         unsafe {
+//             self.validate_data(offset);
+//             write_ss(offset as u16)
+//         };
+//     }
 
-    unsafe fn validate_code(&self, offset: u16) {
-        assert!(offset.is_multiple_of(8), "{offset} is not aligned to 8");
-        let idx = offset as usize/8;
-        assert!(matches!(self.gdtr.get().get(idx), Desc::Code(_)), "gdt[{idx}] is not CodeDesc");
-    }
-    unsafe fn validate_data(&self, offset: u16) {
-        assert!(offset.is_multiple_of(8), "{offset} is not aligned to 8");
-        let idx = offset as usize/8;
-        assert!(matches!(self.gdtr.get().get(idx), Desc::Data(_)), "gdt[{idx}] is not DataDesc");
-    }
-}
+//     unsafe fn validate_code(&self, offset: u16) {
+//         assert!(offset.is_multiple_of(8), "{offset} is not aligned to 8");
+//         let idx = offset as usize/8;
+//         assert!(matches!(self.gdtr.get().get(idx), Desc::Code(_)), "gdt[{idx}] is not CodeDesc");
+//     }
+//     unsafe fn validate_data(&self, offset: u16) {
+//         assert!(offset.is_multiple_of(8), "{offset} is not aligned to 8");
+//         let idx = offset as usize/8;
+//         assert!(matches!(self.gdtr.get().get(idx), Desc::Data(_)), "gdt[{idx}] is not DataDesc");
+//     }
+// }
 

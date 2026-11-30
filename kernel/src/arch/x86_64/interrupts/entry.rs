@@ -1,6 +1,6 @@
 use core::{arch::{naked_asm}};
 
-use crate::{arch::x86_64::interrupts::{idt::{GateDesc, GateType, Idt}, pic::Pic8259}, io::log, utils::{enum_tools::dupe, sync::{SpinLock, SpinOnceLock}}};
+use crate::{arch::{default::IntGuard, x86_64::interrupts::{exceptions, idt::{GateDesc, GateType, Idt}, pic::{self}}}, utils::{enum_tools::dupe, string::concatln}};
 
 #[derive(Debug)]
 #[repr(C)]
@@ -12,67 +12,128 @@ pub struct InterruptStackFrame {
     ss: usize,
 }
 
+/// This is for backtrace support.
+/// Because x86-64 interrupt stack frame aligns RSP without telling us,
+/// we can't use .cfi_adjust_cfa_offset! >:(
+/// Instead we have to load CFA from memory, which is the `sp` field above.
+/// And this introduces further complexity: LLVM-as doesn't support
+/// arbitrary expressions for DWARF CFA... We have to use raw bytecode.
+/// # Arguments
+/// **The offset must be encoded in SLEB128 with exactly 2 bytes.**
+/// # Reference
+/// - DWARF5 specs: https://dwarfstd.org/doc/DWARF5.pdf
+/// - x86-64 SysV64 specs: https://gitlab.com/x86-psABIs/x86-64-ABI/-/jobs/artifacts/master/raw/x86-64-ABI/abi.pdf?job=build
+macro_rules! cfa_at {
+    ([rsp + $ofs:literal]) => {
+        /*
+            def_cfa_expression(len_bytes=3) {   // DW_CFA_def_cfa_expression=0x0f 0x03
+                res = rsp + $ofs                // DW_OP_breg7=0x77 $ofs
+                res = *res                      // DW_OP_deref=0x06
+            }
+        */
+        concat!(".cfi_escape 0x0f, 0x04, 0x77, ", $ofs, ", 0x06")
+    };
+}
+
+/// See `cfa_at!`, this is near identical but assigns RIP instead.
+macro_rules! rip_at {
+    ([rsp + $ofs:literal]) => {
+        /*
+            expression(rip, len_bytes=2) {      // DW_CFA_expression=0x10 rip=0x10 0x02
+                res = rsp + $ofs                // DW_OP_breg7=0x77 $ofs
+            }
+        */
+        concat!(".cfi_escape 0x10, 0x10, 0x03, 0x77, ", $ofs)
+    };
+    ([rsp]) => { rip_at!([rsp + "0x80, 0x00"]) };
+}
+
+macro_rules! save_gpr {
+    () => {concatln!(
+        "mov [rsp+64], rax",
+        "mov [rsp+56], rdi",
+        "mov [rsp+48], rsi",
+        "mov [rsp+40], rdx",
+        "mov [rsp+32], rcx",
+        "mov [rsp+24], r8",
+        "mov [rsp+16], r9",
+        "mov [rsp+8], r10",
+        "mov [rsp], r11",
+    )};
+}
+macro_rules! load_gpr {
+    () => {concatln!(
+        "mov rax, [rsp+64]",
+        "mov rdi, [rsp+56]",
+        "mov rsi, [rsp+48]",
+        "mov rdx, [rsp+40]",
+        "mov rcx, [rsp+32]",
+        "mov r8, [rsp+24]",
+        "mov r9, [rsp+16]",
+        "mov r10, [rsp+8]",
+        "mov r11, [rsp]",
+    )};
+}
+
 #[unsafe(naked)]
 extern "sysv64" fn isr<const I: usize>() {
     naked_asm!(
-        "push rax",
-        "push rdi",
-        "push rsi",
-        "push rdx",
-        "push rcx",
-        "push r8",
-        "push r9",
-        "push r10",
-        "push r11",
-        "cld",
-        "mov rdi, {}",
-        "xor rsi, rsi",
+        ".cfi_startproc",
+        ".cfi_signal_frame",
+        cfa_at!([rsp + "0x80|24, 0x00"]),
+        rip_at!([rsp]),
+
+        "sub rsp, 72",
+        cfa_at!([rsp + "0x80|96, 0x00"]),
+        rip_at!([rsp + "0x80|72, 0x00"]),
+        save_gpr!(), 
+
+        "cld",               // sysv64 requirement (later restored by iretq)
+        "mov rdi, {I}",      // vector idx
+        "xor rsi, rsi",      // no error code
         "lea rdx, [rsp+72]", // stack frame
-        "call {}",
-        "pop r11",
-        "pop r10",
-        "pop r9",
-        "pop r8",
-        "pop rcx",
-        "pop rdx",
-        "pop rsi",
-        "pop rdi",
-        "pop rax",
+        "call {handler}",
+
+        load_gpr!(),
+        "add rsp, 72",
+        cfa_at!([rsp + "0x80|24, 0x00"]),
+        rip_at!([rsp]),
+
         "iretq",
-        const I,
-        sym dispatch_interrupt,
+        ".cfi_endproc",
+        I = const I,
+        handler = sym dispatch_interrupt,
     );
 }
 
 
 #[unsafe(naked)]
 extern "sysv64" fn isr_err_code<const I: usize>() {
+    // Same, except an error code (8 bytes) is pushed after RIP
     naked_asm!(
-        "push rax",
-        "push rdi",
-        "push rsi",
-        "push rdx",
-        "push rcx",
-        "push r8",
-        "push r9",
-        "push r10",
-        "push r11",
-        "cld",
-        "mov rdi, {}",
+        ".cfi_startproc",
+        ".cfi_signal_frame",
+        cfa_at!([rsp + "0x80|32, 0x00"]),
+        rip_at!([rsp + "0x80|8, 0x00"]),
+
+        "sub rsp, 72",
+        cfa_at!([rsp + "0x80|104, 0x00"]),
+        rip_at!([rsp + "0x80|80, 0x00"]),
+        save_gpr!(), 
+
+        "cld",               // sysv64 requirement (later restored by iretq)
+        "mov rdi, {}",       // vector idx
         "mov rsi, [rsp+72]", // error code
         "lea rdx, [rsp+80]", // stack frame
         "call {}",
-        "pop r11",
-        "pop r10",
-        "pop r9",
-        "pop r8",
-        "pop rcx",
-        "pop rdx",
-        "pop rsi",
-        "pop rdi",
-        "pop rax",
-        "add rsp, 8", // error code
+        
+        load_gpr!(),
+        "add rsp, 80", // also pop the error code at the same time
+        cfa_at!([rsp + "0x80|24, 0x00"]),
+        rip_at!([rsp]),
+
         "iretq",
+        ".cfi_endproc",
         const I,
         sym dispatch_interrupt,
     );
@@ -80,15 +141,14 @@ extern "sysv64" fn isr_err_code<const I: usize>() {
 
 
 extern "sysv64" fn dispatch_interrupt(idx: usize, err_code: usize, isf: &InterruptStackFrame) {
-    match idx {
-        0x0 => panic!("Divi:SION by zero"),
-        0x6 => panic!("Invalid opcode"),
-        0x8 => panic!("Double Fault!!!"),
-        0xD => panic!("General Protection Fault\nerr_code = {err_code}\n{isf:#x?}"),
-        0xE => panic!("Page Fault\nerr_code = {err_code}\n{isf:#x?}"),
+    // In this state IF = 0 even if it was incoming IF 1
+    // Such state must be resolved by either calling get_current_cpu().invalidate_if()
+    // or by introducing an IntGuard
 
-        0x20..0x30 => super::ps2::handle_ps2(),
-        _ => log::error!("Unsupported interrupt {idx:#x} (dec {idx})"),
+    match idx {
+        ..0x20 => exceptions::dispatch(idx, err_code, isf),
+        0x20..0x30 => pic::dispatch(idx, isf),
+        0x30.. => unimplemented!("System interrupts are not yet supported (idx={idx})"),
     }
 }
 

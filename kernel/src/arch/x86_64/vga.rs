@@ -1,3 +1,4 @@
+#[derive(Debug)]
 #[repr(C, packed)]
 pub struct VgaEntry {
     character: u8,
@@ -12,28 +13,27 @@ impl VgaEntry {
 
 use crate::arch::x86_64::asm::*;
 use crate::arch::x86_64::vga_const::*;
-use crate::utils::sync::SpinOnce;
 use crate::utils::sync::take_once;
 use core::marker::PhantomData;
-use core::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Debug)]
 pub struct VgaTextMode {
     _buffer: PhantomData<[VgaEntry; VGA_BUFFER_SIZE]>
 }
 
-take_once!(VgaTextMode { _buffer: PhantomData });
+take_once!(VgaTextMode, VgaTextMode { _buffer: PhantomData });
 
 impl VgaTextMode {
     /// UB if offset is out of bounds
     unsafe fn write_unchecked(&mut self, offset: usize, entry: VgaEntry) {
-        // SAFETY: offset is guaranteed to be in bounds
+        if offset >= 10 { for _ in 0..100000 {} }
+        // SAFETY: upheld by caller
         unsafe { core::ptr::write_volatile(VGA_BUFFER.wrapping_add(offset), entry) };
     }
 
     /// UB if offset is out of bounds
     unsafe fn read_unchecked(&mut self, offset: usize) -> VgaEntry {
-        // SAFETY: offset is guaranteed to be in bounds
+        // SAFETY: upheld by caller
         unsafe { core::ptr::read_volatile(VGA_BUFFER.wrapping_add(offset)) }
     }
 
