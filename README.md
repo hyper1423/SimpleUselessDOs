@@ -13,10 +13,12 @@
   - [x] Formatting & scrolling
   - [x] `stdout` and logging
 - [ ] Per-CPU storage
-  - [ ] IDTR, GDTR
+  - [x] IDTR, GDTR
+  - [ ] Actual GS storage
 - [ ] Interrupts
-  - [ ] IDT rework
-  - [ ] PS/2 keyboard
+  - [x] IDT rework
+  - [x] PS/2 keyboard
+- [ ] `stdin`
 - [ ] GDT rework
 - [ ] Memory allocator
 - [ ] Shell
