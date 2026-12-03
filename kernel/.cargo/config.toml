@@ -3,8 +3,9 @@ target = "x86_64-unknown-none"
 
 [target.x86_64-unknown-none]
 rustflags = [
-    "-C", "link-args=--no-pie", # The bootloader doesn't support relocation
-    "-C", "link-args=-T", "-C", "link-args=linker.ld", # Linker script
+    "--cfg", 'target_machine = "ibm_pc"',   # IBM PC
+    "-C", "link-args=--no-pie",     # The bootloader doesn't support relocation
+    "-C", "link-args=-T", "-C", "link-args=linker.ld",      # Linker script
     "-C", "force-unwind-tables=yes" # This is required for interrupt backtrace!
                                     # LLVM ignores .cfi_signal_frame in .debug_frame for unknown reasons
 ]

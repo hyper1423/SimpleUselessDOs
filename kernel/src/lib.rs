@@ -2,6 +2,8 @@
 #![warn(missing_debug_implementations)]
 
 pub mod arch;
+pub mod machine;
+pub mod drivers;
 pub mod io;
 pub mod utils;
 pub mod alloc;

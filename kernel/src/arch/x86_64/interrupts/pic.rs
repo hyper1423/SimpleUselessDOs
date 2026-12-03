@@ -1,4 +1,4 @@
-use crate::{arch::{default::IntGuard, x86_64::{asm::{inb, outb}, cpu::get_current_cpu, interrupts::entry::InterruptStackFrame}}, io::log, utils::sync::{LockGuard, SpinLock, SpinOnceLock, take_once}};
+use crate::{arch::x86_64::{cpu::get_current_cpu, interrupts::entry::InterruptStackFrame, sync::IntGuard}, io::log, utils::sync::{LockGuard, SpinLock, SpinOnceLock, take_once}, machine::current::io::pic::*};
 
 #[derive(Debug)]
 pub struct Pic8259 {
@@ -21,11 +21,6 @@ take_once!(Pic8259, Pic8259 {
 });
 
 impl Pic8259 {
-    const MASTER_CMD: u16 = 0x0020;
-    const MASTER_DATA: u16 = 0x0021;
-    const SLAVE_CMD: u16 = 0x00A0;
-    const SLAVE_DATA: u16 = 0x00A1;
-
     pub unsafe fn remap(&mut self, master_offset: u8, slave_offset: u8) {
         assert!(master_offset <= u8::MAX - 7, "master_offset out of range");
         assert!(slave_offset <= u8::MAX - 7, "slave_offset out of range");
@@ -35,22 +30,22 @@ impl Pic8259 {
         unsafe {
             // ICW1: start initializing
             // ICW4 expected | no slave | 0 | level triggered | 1 | 0 | 0 | 0
-            outb(Self::MASTER_CMD, 0b00010001); // we do use ICW4
-            outb(Self::SLAVE_CMD, 0b00010001);  // same for slave
+            write_cmd_master(0b00010001); // we do use ICW4
+            write_cmd_slave(0b00010001);  // same for slave
 
             // ICW2: offset in IDT
-            outb(Self::MASTER_DATA, master_offset); // master_offset..master_offset+8
-            outb(Self::SLAVE_DATA, slave_offset);   // slave_offset..slave_offset+8
+            write_data_master(master_offset); // master_offset..master_offset+8
+            write_data_slave(slave_offset);   // slave_offset..slave_offset+8
 
             // ICW3: slave connected through which IRQ line (= 2 in x86)
             const CASCADE_IRQ: u8 = 2;
-            outb(Self::MASTER_DATA, 1 << CASCADE_IRQ);  // master accepts as bit position
-            outb(Self::SLAVE_DATA, CASCADE_IRQ);        // slave accepts as number
+            write_data_master(1 << CASCADE_IRQ);  // master accepts as bit position
+            write_data_slave(CASCADE_IRQ);        // slave accepts as number
             
             // ICW4: operation mode
             // x86 mode | auto EoI | is buffer master (if buffered) | buffered | special fully nested mode | 0 | 0 | 0
-            outb(Self::MASTER_DATA, 0b00000001);    // just x86
-            outb(Self::SLAVE_DATA, 0b00000001);     // just x86
+            write_data_master(0b00000001);    // just x86
+            write_data_slave(0b00000001);     // just x86
         }
         // panic!();
 
@@ -91,12 +86,10 @@ impl Pic8259 {
         ((self.get_mask_slave() as u16) << 8) | self.get_mask_master() as u16
     }
     pub fn get_mask_master(&self) -> u8 {
-        // SAFETY: see 8259 docs
-        unsafe { inb(Self::MASTER_DATA) }
+        read_data_master()
     }
     pub fn get_mask_slave(&self) -> u8 {
-        // SAFETY: see 8259 docs
-        unsafe { inb(Self::SLAVE_DATA) }
+        read_data_slave()
     }
 
     pub fn set_mask(&mut self, mask: u16) {
@@ -105,11 +98,11 @@ impl Pic8259 {
     }
     pub fn set_mask_master(&mut self, mask: u8) {
         // SAFETY: see 8259 docs
-        unsafe { outb(Self::MASTER_DATA, mask); }
+        unsafe { write_data_master(mask); }
     }
     pub fn set_mask_slave(&mut self, mask: u8) {
         // SAFETY: see 8259 docs
-        unsafe { outb(Self::SLAVE_DATA, mask); }
+        unsafe { write_data_slave(mask); }
     }
 
     pub fn get_mask_bit(&mut self, bit: u8) -> bool {
@@ -150,31 +143,31 @@ impl Pic8259 {
     pub fn get_irr(&self) -> u16 {
         // SAFETY: see 8259 docs
         unsafe {
-            outb(Self::MASTER_CMD, Self::CMD_READ_IRR);
-            outb(Self::SLAVE_CMD, Self::CMD_READ_IRR);
-            inb(Self::MASTER_CMD) as u16 
-                | ((inb(Self::SLAVE_CMD) as u16) << 8)
+            write_cmd_master(Self::CMD_READ_IRR);
+            write_cmd_slave(Self::CMD_READ_IRR);
+            read_cmd_master() as u16 
+                | ((read_cmd_slave() as u16) << 8)
         }
     }
     pub fn get_isr(&self) -> u16 {
         // SAFETY: see 8259 docs
         unsafe {
-            outb(Self::MASTER_CMD, Self::CMD_READ_ISR);
-            outb(Self::SLAVE_CMD, Self::CMD_READ_ISR);
-            inb(Self::MASTER_CMD) as u16 
-                | ((inb(Self::SLAVE_CMD) as u16) << 8)
+            write_cmd_master(Self::CMD_READ_ISR);
+            write_cmd_slave(Self::CMD_READ_ISR);
+            read_cmd_master() as u16 
+                | ((read_cmd_slave() as u16) << 8)
         }
     }
 
     /// don't call this manually
     fn send_eoi_master(&mut self) {
         // SAFETY: the caller ensures this EOI is well-timed
-        unsafe { outb(Self::MASTER_CMD, 0x20); }
+        unsafe { write_cmd_master(0x20); }
     }
     /// don't call this manually
     fn send_eoi_slave(&mut self) {
         // SAFETY: the caller ensures this EOI is well-timed
-        unsafe { outb(Self::SLAVE_CMD, 0x20); }
+        unsafe { write_cmd_slave(0x20); }
     }
 }
 

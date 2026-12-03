@@ -1,6 +1,6 @@
 use core::mem::MaybeUninit;
 
-use crate::{arch::{default::IntGuard, x86_64::{addr_map, cpu::get_current_cpu, interrupts::{entry::fill_idt, idt::Idt, pic, ps2}}}, utils::mem::{ArcInner, FixedArc}};
+use crate::{arch::{x86_64::{addr_map, cpu::get_current_cpu, interrupts::{entry::fill_idt, idt::Idt, pic, ps2}}}, utils::mem::{ArcInner, FixedArc}};
 
 #[derive(Debug)]
 pub struct InitState {

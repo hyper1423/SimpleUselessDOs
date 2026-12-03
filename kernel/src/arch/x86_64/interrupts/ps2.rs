@@ -1,4 +1,4 @@
-use crate::{arch::x86_64::{cpu::get_current_cpu, interrupts::{entry::InterruptStackFrame, pic::{IrqContext, IrqTable}}, ps2::get_ps2_controller, scancode::ScanCode}, io::log};
+use crate::{arch::x86_64::interrupts::{entry::InterruptStackFrame, pic::{IrqContext, IrqTable}}, drivers::ps2::{get_ps2_controller, ScanCode}, io::log};
 
 pub fn register_irq(table: &mut IrqTable) {
     table[0] = Some(|_, _| {});

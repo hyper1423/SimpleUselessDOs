@@ -1,11 +1,12 @@
-pub mod init;
-pub mod cpu;
-pub mod vga;
-pub mod vga_const;
+mod init;
+mod cpu;
+mod vga;
+mod gdt;
+mod interrupts;
+mod scheduling;
+mod addr_map;
+
 pub mod asm;
-pub mod ps2;
-pub mod scancode;
-pub mod gdt;
-pub mod interrupts;
-pub mod scheduling;
-pub mod addr_map;
+pub mod sync;
+
+pub use init::*;

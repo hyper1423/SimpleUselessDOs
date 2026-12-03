@@ -16,13 +16,13 @@ macro_rules! reentrance {
 // --------------------
 
 #[derive(Debug)]
-pub struct SpinLock<T> {
+pub struct SpinLock<T: ?Sized> {
+    lock: AtomicBool,
     inner: UnsafeCell<T>,
-    lock: AtomicBool
 }
 
-unsafe impl<T> Sync for SpinLock<T> {}
-unsafe impl<T> Send for SpinLock<T> {}
+unsafe impl<T: ?Sized + Send> Sync for SpinLock<T> {}
+unsafe impl<T: ?Sized> Send for SpinLock<T> {}
 
 impl<T> SpinLock<T> {
     pub const fn new(inner: T) -> Self {
@@ -31,7 +31,9 @@ impl<T> SpinLock<T> {
             lock: AtomicBool::new(false)
         }
     }
+}
 
+impl<T: ?Sized> SpinLock<T> {
     pub fn lock(&self) -> LockGuard<'_, T> {
         while self.lock.swap(true, Ordering::Acquire) {
             reentrance!(self);
@@ -56,12 +58,12 @@ impl<T> SpinLock<T> {
 }
 
 #[derive(Debug)]
-pub struct LockGuard<'a, T> {
+pub struct LockGuard<'a, T: ?Sized> {
     inner: &'a UnsafeCell<T>,
     lock: &'a AtomicBool
 }
 
-impl<T> Deref for LockGuard<'_, T> {
+impl<T: ?Sized> Deref for LockGuard<'_, T> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
@@ -69,13 +71,13 @@ impl<T> Deref for LockGuard<'_, T> {
     }
 }
 
-impl<T> DerefMut for LockGuard<'_, T> {
+impl<T: ?Sized> DerefMut for LockGuard<'_, T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         unsafe { &mut *self.inner.get() }
     }
 }
 
-impl<T> Drop for LockGuard<'_, T> {
+impl<T: ?Sized> Drop for LockGuard<'_, T> {
     fn drop(&mut self) {
         // Release: complete everything before this op
         self.lock.store(false, Ordering::Release);

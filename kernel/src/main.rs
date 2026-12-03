@@ -4,18 +4,19 @@
 
 pub use sudo;
 
-use core::fmt::Write;
-use sudo::arch::default::{self, IntGuard};
-use sudo::io::{stdio, log};
+use core::{arch::asm, fmt::Write};
+// use sudo::arch::default::{self, IntGuard};
+use sudo::{io::{log, stdio}, machine};
 
 #[unsafe(no_mangle)]
 fn _start() -> ! {
-    stdio::set_stdout(default::stdout_device());
+    stdio::set_stdout(machine::current::stdout_device());
     log::warn!("Warning? Don't worry");
 
-    let mut state = default::arch_init();
+    let mut state = machine::current::init();
 
-    default::test(&mut state);
+    // machine::current::test(&mut state);
+    machine::current::test();
     // state.idt_state.get_idt_mut().unwrap().
     // panic!();
     loop {
@@ -30,7 +31,7 @@ use core::panic::PanicInfo;
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    let logger = default::TTY_UNLOCKED.get();
+    let logger = machine::current::stdout_unlocked();
     
     unsafe {
         (*logger).seek(0);

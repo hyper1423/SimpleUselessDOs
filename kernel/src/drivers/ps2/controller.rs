@@ -1,5 +1,6 @@
-use crate::arch::x86_64::scancode::ScanCode;
-use crate::arch::x86_64::asm::*;
+use crate::machine::current::io::ps2::*;
+
+use crate::drivers::ps2::scancode::ScanCode;
 use crate::io::{log, stdio};
 use crate::utils::sync::{LockGuard, SpinLazyLock, SpinLock, take_once};
 
@@ -19,9 +20,7 @@ impl Ps2Controller {
     const STATUS_OUTPUT_BUFFER_FULL: u8 = 1 << 0;
     const STATUS_INPUT_BUFFER_FULL: u8 = 1 << 1;
 
-    pub fn read_status(&self) -> u8 {
-        unsafe { inb(0x64) }
-    }
+    pub fn read_status(&self) -> u8 { read_cmd() }
 
     pub fn is_read_ready(&self) -> bool {
         (self.read_status() & Self::STATUS_OUTPUT_BUFFER_FULL) != 0
@@ -33,28 +32,28 @@ impl Ps2Controller {
 
     pub fn send_cmd(&mut self, cmd: u8, data: Option<u8>, timeout: Option<usize>) -> Result<(), Ps2Error> {
         self.wait(|| self.is_write_ready(), timeout)?;
-        unsafe { outb(0x64, cmd); }
+        write_cmd(cmd);
         if let Some(data) = data { self.write_data(data, timeout)?; }
         Ok(())
     }
 
     pub fn write_data(&mut self, data: u8, timeout: Option<usize>) -> Result<(), Ps2Error> {
         self.wait(|| self.is_write_ready(), timeout)?;
-        unsafe { outb(0x60, data); }
+        write_data(data);
         Ok(())
     }
 
     pub fn read_data(&self) -> u8 { self.try_read_data(None).unwrap() }
     pub fn try_read_data(&self, timeout: Option<usize>) -> Result<u8, Ps2Error> {
         self.wait(|| self.is_read_ready(), timeout)?;
-        unsafe { Ok(inb(0x60)) }
+        unsafe { Ok(read_data()) }
     }
 
     /// Reads the latest data, even if it were consumed.
     /// Note that this *does* consume the data if it were not consumed!
     pub fn poll_data(&self) -> u8 {
         // SAFETY: 0x60 is the port of PS/2 controller
-        unsafe { inb(0x60) }
+        read_data()
     }
 
     pub fn send_cmd_wait_resp(&mut self, cmd: u8, data: Option<u8>, timeout: Option<usize>) -> Result<u8, Ps2Error> {

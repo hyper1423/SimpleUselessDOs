@@ -2,8 +2,8 @@
 
 
 // use crate::arch::x86_64::interrupts::idt::IdtState;
-use crate::arch::x86_64::interrupts::init::init_interrupts;
-use crate::arch::x86_64::vga::{VgaTextMode, VgaTty};
+use crate::{arch::x86_64::interrupts::init::init_interrupts, drivers::vga::{VgaTextMode, VgaTty}, utils::sync::SpinLock};
+// use crate::arch::x86_64::vga::{VgaTextMode, VgaTty};
 // use crate::io::log;
 
 #[derive(Debug)]
@@ -13,12 +13,12 @@ pub struct ArchState {
     // pub pic: Pic8259,
 }
 
-pub fn stdout_device() -> VgaTty {
+pub fn stdout_device() -> SpinLock<VgaTty> {
     let vga = VgaTextMode::take().expect("VGA already taken");
-    VgaTty::new(vga)
+    SpinLock::new(VgaTty::new(vga))
 }
 
-pub fn arch_init() -> ArchState {
+pub fn init() -> ArchState {
     let _int_init = init_interrupts();
 
     ArchState {
@@ -28,7 +28,7 @@ pub fn arch_init() -> ArchState {
     }
 }
 
-pub fn test(_state: &mut ArchState) {
+pub fn test(/*state: &mut ArchState*/) {
     // let mut asdf = 1234;
     // log::error!("{asdf} asdf");
     //unsafe {

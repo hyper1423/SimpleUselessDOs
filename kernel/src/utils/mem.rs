@@ -90,8 +90,6 @@ macro_rules! unsize {
 
 pub(crate) use unsize;
 
-use crate::arch::x86_64::asm::dump_and_halt;
-
 /// Arcnights!
 #[derive(Debug)]
 pub struct FixedArc<T: ?Sized> {
