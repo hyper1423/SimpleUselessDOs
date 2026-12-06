@@ -1,6 +1,6 @@
 use core::mem::replace;
 
-use crate::{arch::x86_64::{asm::*, gdt::GdtUnsized, interrupts::idt::Idt}, io::log, utils::{mem::{FixedArc, MaybeOwned}, sync::{LockGuard, SpinLazyLock, SpinLock, }}};
+use crate::{arch::x86_64::{asm::*, gdt::GdtUnsized, interrupts::idt::Idt, sync::{IrqLockGuard, IrqSpinLock}}, io::log, utils::{mem::{FixedArc, MaybeOwned}, sync::{LockGuard, SpinLazyLock, SpinLock, }}};
 
 /// Everything a CPU needs to know
 #[derive(Debug)]
@@ -11,34 +11,40 @@ pub struct CpuCore {
 
     // IMPORTANT
     // These can be safely !Sync bc only the current CPU accesses these
-    pub int_guard_cnt: usize,
-    pub int_enabled: bool,
+    pub irq_guard_cnt: usize,
+    pub irq_enabled: bool,
 }
 
 impl CpuCore {
-    /// Set int_enabled = 1
+    /// Sets irq_enabled = 1.
     /// 
-    /// Canonical IF = (int_enabled) && (int_guard_cnt == 0),
+    /// Canonical IF = (irq_enabled) && (irq_guard_cnt == 0),
     /// but IF may differ from canonical IF if it was set externally by CPU's interrupt servicing
     /// 
     /// # Safety
-    /// Make sure the PIC is configured correctly before calling this
-    pub unsafe fn enable_interrupts(&mut self) {
-        self.int_enabled = true;
-        if self.int_guard_cnt == 0 { unsafe { sti(); } }
+    /// IrqGuard must be present when calling this function. Make sure the PIC is configured correctly before calling.
+    pub unsafe fn enable_irq(&mut self) {
+        self.irq_enabled = true;
+        if self.irq_guard_cnt == 0 {
+            panic!("called without IrqGuard!");
+            // unsafe { sti(); }
+        }
     }
 
-    /// Set int_enabled = 0
-    pub fn disable_interrupts(&mut self) {
-        // swap orders so that interrupt cannot fire when int_enabled == false
+    /// Sets irq_enabled = 0.
+    pub fn disable_irq(&mut self) {
+        // swap orders so that interrupt cannot fire when irq_enabled == false
         // I don't know if it matters though
-        if self.int_guard_cnt == 0 { cli(); }
-        self.int_enabled = false;
+        if self.irq_guard_cnt == 0 { cli(); }
+        self.irq_enabled = false;
     }
 
-    /// Force update IF to canonical IF, useful when it was set externally by e.g. interrupts
+    /// Force updates IF to canonical IF, useful when it was set externally by e.g. interrupts.
     pub unsafe fn invalidate_if(&mut self) {
-        if self.int_guard_cnt == 0 && self.int_enabled { unsafe { sti(); } }
+        if self.irq_guard_cnt == 0 && self.irq_enabled {
+            panic!("called without IrqGuard!");
+            // unsafe { sti(); }
+        }
         else { cli(); }
     }
 }
@@ -54,14 +60,18 @@ static CPU0: SpinLazyLock<SpinLock<CpuCore>> = SpinLazyLock::new(|| {
         idtr: Idtr {
             ptr: None
         },
-        int_guard_cnt: 0,
-        int_enabled: false,
+        irq_guard_cnt: 0,
+        irq_enabled: false,
     })
 });
 
 /// TODO: Implement a preemption guard s.t. the current cpu doesn't change
-pub fn get_current_cpu() -> LockGuard<'static, CpuCore> {
+pub fn current_cpu() -> IrqLockGuard<'static, CpuCore> {
     // if X != 5 && X != 6 { log::error!("X: {X}"); }
+    IrqLockGuard::lock_and_upgrade(&CPU0)
+}
+
+pub fn current_cpu_irq_unlocked() -> LockGuard<'static, CpuCore> {
     CPU0.lock()
 }
 

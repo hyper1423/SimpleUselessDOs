@@ -1,6 +1,6 @@
 use core::{arch::{naked_asm}};
 
-use crate::{arch::{x86_64::{sync::IntGuard, interrupts::{exceptions, idt::{GateDesc, GateType, Idt}, pic::{self}}}}, utils::{enum_tools::dupe, string::concatln}};
+use crate::{arch::{x86_64::{sync::IrqGuard, interrupts::{exceptions, idt::{GateDesc, GateType, Idt}, pic::{self}}}}, utils::{enum_tools::dupe, string::concatln}};
 
 #[derive(Debug)]
 #[repr(C)]

@@ -1,7 +1,7 @@
-use crate::arch::x86_64::{cpu::get_current_cpu, interrupts::entry::InterruptStackFrame};
+use crate::arch::x86_64::{cpu::current_cpu, interrupts::entry::InterruptStackFrame};
 
 pub fn dispatch(idx: usize, err_code: usize, isf: &InterruptStackFrame) {
-    unsafe { get_current_cpu().invalidate_if(); }
+    unsafe { current_cpu().invalidate_if(); }
     match idx {
         0x0 => zero_div(),
         0x6 => invalid_opcode(),

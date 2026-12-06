@@ -1,4 +1,4 @@
-use crate::{arch::current::sync::IntGuard, utils::sync::{LockGuard, SpinLock, SpinOnceLock}};
+use crate::{arch::current::sync::IrqGuard, utils::sync::{LockGuard, SpinLock, SpinOnceLock}};
 pub trait StdoutDevice: Sync {
     fn write_str(&self, s: &str) -> core::fmt::Result;
 }
@@ -7,7 +7,7 @@ pub trait StdoutDevice: Sync {
 /// This is done by placing it the last
 pub struct StdoutLock<'a> {
     inner: &'a dyn StdoutDevice,
-    _int: IntGuard,
+    _int: IrqGuard,
 }
 
 impl<'a> core::fmt::Debug for StdoutLock<'a> {
@@ -36,7 +36,7 @@ pub fn set_stdout(tty: &'static dyn StdoutDevice) {
 pub fn stdout() -> StdoutLock<'static> {
     StdoutLock {
         inner: STDOUT.lock().expect("Stdout is not initialized yet"),
-        _int: IntGuard::new(),
+        _int: IrqGuard::new(),
     }
 }
 

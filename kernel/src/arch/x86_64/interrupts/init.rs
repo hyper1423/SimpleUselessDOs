@@ -1,6 +1,6 @@
 use core::mem::MaybeUninit;
 
-use crate::{arch::{x86_64::{addr_map, cpu::get_current_cpu, interrupts::{entry::fill_idt, idt::Idt, pic, ps2}}}, utils::mem::{ArcInner, FixedArc}};
+use crate::{arch::{x86_64::{addr_map, cpu::current_cpu, interrupts::{entry::fill_idt, idt::Idt, pic, ps2}}}, utils::mem::{ArcInner, FixedArc}};
 
 #[derive(Debug)]
 pub struct InitState {
@@ -16,7 +16,7 @@ pub fn init_interrupts() -> InitState {
     // dump_and_halt(0, 0, 0, 0);
     let idt = unsafe { FixedArc::new(addr_map::IDT_ADDRESS as *mut MaybeUninit<ArcInner<Idt>>, idt) };
     // SAFETY: we've just created this IDT
-    unsafe { get_current_cpu().idtr.set(idt); }
+    unsafe { current_cpu().idtr.set(idt); }
     
     let mut pic = pic::Pic8259::take().expect("PIC8259 must not have been taken");
     // interrupts 0-31 are reserved, so let's shift them
@@ -31,7 +31,7 @@ pub fn init_interrupts() -> InitState {
     ps2::register_irq(&mut pic::get_irq_table());
     
     // SAFETY: we've remapped PIC to not overlap with CPU exceptions
-    unsafe { get_current_cpu().enable_interrupts(); }
+    unsafe { current_cpu().enable_irq(); }
     
     InitState {
     //     // idt_state,

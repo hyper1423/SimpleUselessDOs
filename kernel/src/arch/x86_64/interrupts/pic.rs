@@ -1,4 +1,4 @@
-use crate::{arch::x86_64::{cpu::get_current_cpu, interrupts::entry::InterruptStackFrame, sync::IntGuard}, io::log, utils::sync::{LockGuard, SpinLock, SpinOnceLock, take_once}, machine::current::io::pic::*};
+use crate::{arch::x86_64::{cpu::current_cpu, interrupts::entry::InterruptStackFrame, sync::IrqGuard}, io::log, utils::sync::{LockGuard, SpinLock, SpinOnceLock, take_once}, machine::current::io::pic::*};
 
 #[derive(Debug)]
 pub struct Pic8259 {
@@ -223,7 +223,7 @@ pub fn get_irq_table() -> LockGuard<'static, IrqTable> { IRQ_TABLE.lock() }
 
 
 pub fn dispatch(idx: usize, isf: &InterruptStackFrame) {
-    let _guard = IntGuard::new();
+    let _guard = IrqGuard::new();
     let pic = lock_pic();
     let mapped_idx = pic.get_mapped_idx(idx);
     let f = IRQ_TABLE.lock()[mapped_idx];
