@@ -2,7 +2,7 @@
 macro_rules! print {
     ($($arg:tt)*) => {{
         use core::fmt::Write;
-        let _ = write!($crate::io::stdio::stdout(), $($arg)*);
+        let _ = write!($crate::io::stdout(), $($arg)*);
     }};
 }
 pub use print;
@@ -12,7 +12,7 @@ macro_rules! println {
     () => {{ print!("\n"); }};
     ($($arg:tt)*) => {{
         use core::fmt::Write;
-        let _ = writeln!($crate::io::stdio::stdout(), $($arg)*);
+        let _ = writeln!($crate::io::stdout(), $($arg)*);
     }};
 }
 pub use println;

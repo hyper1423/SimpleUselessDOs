@@ -1,7 +1,7 @@
-use core::fmt::Write;
 use crate::drivers::vga::textmode::{VGA_BUFFER_SIZE, VGA_HEIGHT, VGA_WIDTH, VgaTextMode};
 use crate::drivers::vga::vga_entry::VgaEntry;
-use crate::io::stdio::StdoutDevice;
+// use crate::io::StdoutDevice;
+use crate::io;
 use crate::io::tty::Tty;
 
 #[derive(Debug)]
@@ -45,7 +45,7 @@ impl VgaTty {
         self.vga.clear(self.color);
     }
 
-    pub fn write_byte_keep_vga_cursor(&mut self, b: u8) -> core::fmt::Result {
+    pub fn write_byte_keep_vga_cursor(&mut self, b: u8) -> io::Result<()> {
         match b {
             b'\n' => {
                 let prv_cursor = self.cursor;
@@ -93,8 +93,8 @@ impl VgaTty {
         }
     }
 
-    pub fn backspace(&mut self) -> core::fmt::Result {
-        if self.cursor == 0 { return Err(core::fmt::Error {}); }
+    pub fn backspace(&mut self) -> io::Result<()> {
+        if self.cursor == 0 { return Err(io::Error); }
 
         let cursor_line = self.cursor / VGA_WIDTH;
         if self.cursor.is_multiple_of(VGA_WIDTH) {
@@ -117,29 +117,26 @@ impl VgaTty {
     }
 }
 
-impl Tty for VgaTty {
-    fn write_byte(&mut self, b: u8) -> core::fmt::Result {
+impl VgaTty {
+    pub fn write_byte(&mut self, b: u8) -> io::Result<()> {
         self.write_byte_keep_vga_cursor(b)?;
         self.update_vga_cursor();
         Ok(())
     }
 }
 
-impl Write for VgaTty {
+impl core::fmt::Write for VgaTty {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        let mut res = Ok(());
-
-        for b in s.bytes() {
-            res = self.write_byte_keep_vga_cursor(b);
-            if res.is_err() { break; }
+        use io::Write;
+        match self.write(s.as_bytes()) {
+            Ok(_) => Ok(()),
+            Err(_) => Err(core::fmt::Error),
         }
-        self.update_vga_cursor();
-        
-        res
     }
 }
 
 pub fn lemmetestsomething(tty: &mut VgaTty) {
+    use core::fmt::Write;
     // crate::arch::x86_64::ps2::test();
     // textmode.write_entry(0, VgaEntry::new(b'!', 0x0f));
     writeln!(tty, "asdfasdfasdf\nHello!\nWorld!").unwrap();
@@ -160,13 +157,29 @@ pub fn lemmetestsomething(tty: &mut VgaTty) {
 }
 
 use crate::utils::sync::{SpinLock, SpinLazyLock, UnsafeSync};
-impl StdoutDevice for SpinLock<VgaTty> {
-    fn write_str(&self, s: &str) -> core::fmt::Result { self.lock().write_str(s) }
+impl io::Write for VgaTty {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let mut res = Ok(buf.len());
+
+        for b in buf {
+            if self.write_byte_keep_vga_cursor(*b).is_ok() { continue; }
+            
+            res = Err(io::Error);
+            break;
+        }
+        self.update_vga_cursor();
+        
+        res
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
-pub static TTY_UNLOCKED: UnsafeSync<VgaTty> = {
+pub static mut TTY_UNLOCKED: VgaTty = {
     let mut tty = VgaTty::new(unsafe { VgaTextMode::new_unchecked() });
     tty.set_color(0x4f);
     tty.should_sync_vga_cursor(false);
-    UnsafeSync::new(tty)
+    tty
 };

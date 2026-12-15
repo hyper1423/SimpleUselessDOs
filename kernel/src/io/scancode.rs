@@ -1,8 +1,8 @@
 use crate::utils::enum_tools::enum_with_match;
 
 enum_with_match! {
+    Repr(u64);
     #[derive(PartialEq, Eq, PartialOrd, Ord, Debug)]
-    #[repr(usize)]
     pub enum ScanCode {
         EscKeyDown = 0x01,
         Num1KeyDown,
@@ -276,15 +276,15 @@ enum_with_match! {
     }
 }
 
-impl From<ScanCode> for usize {
-    fn from(value: ScanCode) -> Self { value as usize }
+impl From<ScanCode> for u64 {
+    fn from(value: ScanCode) -> Self { value as u64 }
 }
 
-impl TryFrom<usize> for ScanCode {
+impl TryFrom<u64> for ScanCode {
     type Error = ();
 
-    fn try_from(value: usize) -> Result<Self, Self::Error> {
-        Self::try_from_usize(value)
+    fn try_from(value: u64) -> Result<Self, Self::Error> {
+        Self::try_from_repr(value).map_err(|_| ())
     }
 }
 

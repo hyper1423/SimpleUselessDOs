@@ -24,9 +24,11 @@ $(KERNEL_ELF): FORCE
 
 
 QEMUFLAGS = -d int -no-reboot -no-shutdown -M smm=off
+QEMU_ACCEL = -accel kvm		# ㅡㅡㅡㅡㅡ『퀘무 악셀』
+QEMU_ACCEL = 
 
 run: image.bin
-	qemu-system-x86_64 $(QEMUFLAGS) -drive format=raw,file=image.bin
+	qemu-system-x86_64 $(QEMUFLAGS) -drive format=raw,file=image.bin $(QEMU_ACCEL)
 
 debug: image.bin
 	nohup qemu-system-x86_64 -s -S $(QEMUFLAGS) -drive format=raw,file=image.bin > qemu.log &

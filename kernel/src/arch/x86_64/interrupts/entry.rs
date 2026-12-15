@@ -1,6 +1,6 @@
 use core::{arch::{naked_asm}};
 
-use crate::{arch::{x86_64::{sync::IrqGuard, interrupts::{exceptions, idt::{GateDesc, GateType, Idt}, pic::{self}}}}, utils::{enum_tools::dupe, string::concatln}};
+use crate::{arch::x86_64::interrupts::{exceptions, idt::{GateDesc, GateType, Idt}, pic::{self}}, interrupt, io::log, utils::{enum_tools::dupe, string::concatln}};
 
 #[derive(Debug)]
 #[repr(C)]
@@ -26,7 +26,7 @@ pub struct InterruptStackFrame {
 macro_rules! cfa_at {
     ([rsp + $ofs:literal]) => {
         /*
-            def_cfa_expression(len_bytes=3) {   // DW_CFA_def_cfa_expression=0x0f 0x03
+            def_cfa_expression(len_bytes=4) {   // DW_CFA_def_cfa_expression=0x0f 0x04
                 res = rsp + $ofs                // DW_OP_breg7=0x77 $ofs
                 res = *res                      // DW_OP_deref=0x06
             }
@@ -39,7 +39,7 @@ macro_rules! cfa_at {
 macro_rules! rip_at {
     ([rsp + $ofs:literal]) => {
         /*
-            expression(rip, len_bytes=2) {      // DW_CFA_expression=0x10 rip=0x10 0x02
+            expression(rip, len_bytes=3) {      // DW_CFA_expression=0x10 rip=0x10 0x03
                 res = rsp + $ofs                // DW_OP_breg7=0x77 $ofs
             }
         */
@@ -147,8 +147,9 @@ extern "sysv64" fn dispatch_interrupt(idx: usize, err_code: usize, isf: &Interru
 
     match idx {
         ..0x20 => exceptions::dispatch(idx, err_code, isf),
-        0x20..0x30 => pic::dispatch(idx, isf),
-        0x30.. => unimplemented!("System interrupts are not yet supported (idx={idx})"),
+        // 0x20..0x30 => pic::dispatch(idx, isf),
+        // 0x30.. => unimplemented!("System interrupts are not yet supported (idx={idx})"),
+        0x20.. => interrupt::handler::dispatch(idx),
     }
 }
 

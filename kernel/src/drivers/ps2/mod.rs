@@ -1,8 +1,8 @@
 mod controller;
-mod scancode;
+
+pub mod keyboard;
 
 pub use controller::*;
-pub use scancode::*;
 
 pub fn init() {
     // maybe some logic

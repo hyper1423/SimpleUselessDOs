@@ -275,37 +275,37 @@ impl<T, F: FnOnce() -> T> SpinLazyLock<T, F> {
         }
     }
 
-    pub fn force(&self) -> &T {
-        self.init_once();
+    pub fn force(this: &Self) -> &T {
+        this.init_once();
         // SAFETY: we just init'd it
-        unsafe { (&*self.inner.get()).value.deref() }
+        unsafe { (&*this.inner.get()).value.deref() }
     }
     
-    pub fn force_mut(&mut self) -> &mut T {
-        self.init_once();
+    pub fn force_mut(this: &mut Self) -> &mut T {
+        this.init_once();
         // SAFETY: we just init'd it
-        unsafe { (&mut *self.inner.get()).value.deref_mut() }
+        unsafe { (&mut *this.inner.get()).value.deref_mut() }
     }
 
-    pub fn get(&self) -> Option<&T> {
-        if self.once.is_completed() {
+    pub fn get(this: &Self) -> Option<&T> {
+        if this.once.is_completed() {
             // SAFETY: behind if init
-            Some(unsafe { (&*self.inner.get()).value.deref() })
+            Some(unsafe { (&*this.inner.get()).value.deref() })
         } else {
             None
         }
     }
 
-    pub fn get_mut(&self) -> Option<&T> {
-        if self.once.is_completed() {
+    pub fn get_mut(this: &Self) -> Option<&T> {
+        if this.once.is_completed() {
             // SAFETY: behind if init
-            Some(unsafe { (&mut *self.inner.get()).value.deref_mut() })
+            Some(unsafe { (&mut *this.inner.get()).value.deref_mut() })
         } else {
             None
         }
     }
 
-    pub fn init_once(&self) {
+    fn init_once(&self) {
         self.once.call_once(|| {
             // SAFETY: value_or_init has an initializer
             unsafe {
@@ -333,13 +333,13 @@ impl<T, F: FnOnce() -> T> Deref for SpinLazyLock<T, F> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        self.force()
+        Self::force(self)
     }
 }
 
 impl<T, F: FnOnce() -> T> DerefMut for SpinLazyLock<T, F> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.force_mut()
+        Self::force_mut(self)
     }
 }
 

@@ -1,7 +1,6 @@
-use crate::machine::current::io::ps2::*;
+use crate::machine::current::io;
 
-use crate::drivers::ps2::scancode::ScanCode;
-use crate::io::{log, stdio};
+use crate::io::{log};
 use crate::utils::sync::{LockGuard, SpinLazyLock, SpinLock, take_once};
 
 #[derive(Debug)]
@@ -20,7 +19,7 @@ impl Ps2Controller {
     const STATUS_OUTPUT_BUFFER_FULL: u8 = 1 << 0;
     const STATUS_INPUT_BUFFER_FULL: u8 = 1 << 1;
 
-    pub fn read_status(&self) -> u8 { read_cmd() }
+    pub fn read_status(&self) -> u8 { io::ps2::read_cmd() }
 
     pub fn is_read_ready(&self) -> bool {
         (self.read_status() & Self::STATUS_OUTPUT_BUFFER_FULL) != 0
@@ -32,28 +31,28 @@ impl Ps2Controller {
 
     pub fn send_cmd(&mut self, cmd: u8, data: Option<u8>, timeout: Option<usize>) -> Result<(), Ps2Error> {
         self.wait(|| self.is_write_ready(), timeout)?;
-        write_cmd(cmd);
+        io::ps2::write_cmd(cmd);
         if let Some(data) = data { self.write_data(data, timeout)?; }
         Ok(())
     }
 
     pub fn write_data(&mut self, data: u8, timeout: Option<usize>) -> Result<(), Ps2Error> {
         self.wait(|| self.is_write_ready(), timeout)?;
-        write_data(data);
+        io::ps2::write_data(data);
         Ok(())
     }
-
+    
     pub fn read_data(&self) -> u8 { self.try_read_data(None).unwrap() }
     pub fn try_read_data(&self, timeout: Option<usize>) -> Result<u8, Ps2Error> {
         self.wait(|| self.is_read_ready(), timeout)?;
-        unsafe { Ok(read_data()) }
+        Ok(io::ps2::read_data())
     }
 
     /// Reads the latest data, even if it were consumed.
     /// Note that this *does* consume the data if it were not consumed!
     pub fn poll_data(&self) -> u8 {
         // SAFETY: 0x60 is the port of PS/2 controller
-        read_data()
+        io::ps2::read_data()
     }
 
     pub fn send_cmd_wait_resp(&mut self, cmd: u8, data: Option<u8>, timeout: Option<usize>) -> Result<u8, Ps2Error> {
@@ -77,50 +76,50 @@ static PS2_CONTROLLER: SpinLazyLock<SpinLock<Ps2Controller>> = SpinLazyLock::new
     SpinLock::new(Ps2Controller::take().expect("Ps2Controller is already taken"))
 });
 
-pub fn get_ps2_controller() -> LockGuard<'static, Ps2Controller> {
+pub(super) fn get_ps2_controller() -> LockGuard<'static, Ps2Controller> {
     PS2_CONTROLLER.lock()
 }
 
-use core::fmt::Write;
+// use core::fmt::Write;
 
-pub fn test() {
-    let mut ps2_ctrl = Ps2Controller::take().unwrap();
-    log::info!("status: {:08b}", ps2_ctrl.read_status());
-    log::info!("result: {:#x}", ps2_ctrl.send_cmd_wait_resp(0xAA, None, Some(1024)).unwrap());
-    log::info!("result: {:#x}", ps2_ctrl.send_cmd_wait_resp(0xAB, None, Some(1024)).unwrap());
-    ps2_ctrl.send_cmd(0xAE, None, Some(1024)).unwrap();
+// pub fn test() {
+//     let mut ps2_ctrl = Ps2Controller::take().unwrap();
+//     log::info!("status: {:08b}", ps2_ctrl.read_status());
+//     log::info!("result: {:#x}", ps2_ctrl.send_cmd_wait_resp(0xAA, None, Some(1024)).unwrap());
+//     log::info!("result: {:#x}", ps2_ctrl.send_cmd_wait_resp(0xAB, None, Some(1024)).unwrap());
+//     ps2_ctrl.send_cmd(0xAE, None, Some(1024)).unwrap();
 
     
-    // disable scancode translation
-    let ctrl_byte = ps2_ctrl.send_cmd_wait_resp(0x20, None, None).unwrap();
-    log::info!("ctrl byte: {:#010b}", ctrl_byte);
-    ps2_ctrl.send_cmd(0x60, Some(ctrl_byte & !(1 << 6)), None).unwrap();
-    let ctrl_byte = ps2_ctrl.send_cmd_wait_resp(0x20, None, None).unwrap();
-    log::info!("ctrl byte (after): {:#010b}", ctrl_byte);
+//     // disable scancode translation
+//     let ctrl_byte = ps2_ctrl.send_cmd_wait_resp(0x20, None, None).unwrap();
+//     log::info!("ctrl byte: {:#010b}", ctrl_byte);
+//     ps2_ctrl.send_cmd(0x60, Some(ctrl_byte & !(1 << 6)), None).unwrap();
+//     let ctrl_byte = ps2_ctrl.send_cmd_wait_resp(0x20, None, None).unwrap();
+//     log::info!("ctrl byte (after): {:#010b}", ctrl_byte);
 
 
-    ps2_ctrl.write_data(0xF0, None).unwrap();
-    ps2_ctrl.write_data(1, None).unwrap();
-    // ps2_ctrl.write_data(0xFE, None).unwrap();
-    log::info!("written back: {:#x}", ps2_ctrl.try_read_data(None).unwrap());
-    // writeln!(tty, "written back: {:#x}", ps2_ctrl.read_data(None).unwrap()).unwrap();
-    // writeln!(tty, "written back: {:#x}", ps2_ctrl.read_data(None).unwrap()).unwrap();
+//     ps2_ctrl.write_data(0xF0, None).unwrap();
+//     ps2_ctrl.write_data(1, None).unwrap();
+//     // ps2_ctrl.write_data(0xFE, None).unwrap();
+//     log::info!("written back: {:#x}", ps2_ctrl.try_read_data(None).unwrap());
+//     // writeln!(tty, "written back: {:#x}", ps2_ctrl.read_data(None).unwrap()).unwrap();
+//     // writeln!(tty, "written back: {:#x}", ps2_ctrl.read_data(None).unwrap()).unwrap();
     
-    log::info!("status2: {:08b}", ps2_ctrl.read_status());
-    loop {
-        // writeln!(tty, "resp: {:#x}", ps2_ctrl.read_data(None).unwrap()).unwrap();
-        let keyraw = ps2_ctrl.try_read_data(None).unwrap();
-        let key = ScanCode::try_from(keyraw as usize);
-        if let Ok(key) = key && let Some(key) = key.to_ascii() {
-            let _ = write!(stdio::stdout(), "{}", key as char);
-        }
-        // writeln!(tty, "resp: {:#x} = {:?}", keyraw, key).unwrap();
-        // writeln!(tty, "resp: unknown").unwrap();
-        // if let key = Ok(key) {
-        // } else {
-        // }
-    }
-}
+//     log::info!("status2: {:08b}", ps2_ctrl.read_status());
+//     loop {
+//         // writeln!(tty, "resp: {:#x}", ps2_ctrl.read_data(None).unwrap()).unwrap();
+//         let keyraw = ps2_ctrl.try_read_data(None).unwrap();
+//         let key = ScanCode::try_from(keyraw as usize);
+//         if let Ok(key) = key && let Some(key) = key.to_ascii() {
+//             let _ = write!(stdio::stdout(), "{}", key as char);
+//         }
+//         // writeln!(tty, "resp: {:#x} = {:?}", keyraw, key).unwrap();
+//         // writeln!(tty, "resp: unknown").unwrap();
+//         // if let key = Ok(key) {
+//         // } else {
+//         // }
+//     }
+// }
 
 
 

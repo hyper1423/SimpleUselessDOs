@@ -1,4 +1,4 @@
-use crate::{machine::current::io::pic::*, utils::sync::{LockGuard, take_once}};
+use crate::{machine::current::io::pic::*, utils::sync::{LockGuard, SpinLazyLock, SpinLock, take_once}};
 
 #[derive(Debug)]
 pub struct Pic8259 {
@@ -53,15 +53,25 @@ impl Pic8259 {
         self.slave_offset = slave_offset;
     }
 
-    pub fn get_mapped_idx(&self, idx: usize) -> usize {
+    pub fn current_mapping(&self) -> (u8, u8) { (self.master_offset, self.slave_offset) }
+
+    pub fn get_mapped_idx(&self, idx: usize) -> Option<usize> {
         fn in_range(offset: u8, idx: usize) -> bool {
             (offset..offset+8).contains(&(idx as u8))
         }
 
         // INVARIANTS: master IRQ ranges and slave IRQ ranges are disjoint
-        if in_range(self.master_offset, idx) { idx - self.master_offset as usize }
-        else if in_range(self.slave_offset, idx) { idx - self.slave_offset as usize + 8 }
-        else { panic!("idx {idx} is not a mapped IRQ") }
+        if in_range(self.master_offset, idx) { Some(idx - self.master_offset as usize) }
+        else if in_range(self.slave_offset, idx) { Some(idx - self.slave_offset as usize + 8) }
+        else { None }
+    }
+
+    pub fn get_unmapped_idx(&self, idx: usize) -> Option<usize> {
+        match idx {
+            0..8 => Some(self.master_offset as usize + idx),
+            8..16 => Some(self.slave_offset as usize + idx),
+            _ => None,
+        }
     }
 
     /// Equivalent to sti
@@ -177,7 +187,11 @@ pub struct IrqContext<'a> {
     irq: u8,
 }
 
-impl IrqContext<'_> {
+impl<'a> IrqContext<'a> {
+    pub fn new(pic: LockGuard<'a, Pic8259>, irq: u8) -> Self {
+        Self { pic, irq }
+    }
+
     pub fn is_spurious(&self) -> bool {
         if self.irq == 7 || self.irq == 15 {
             // 7 or 15 may be spurious IRQs... or not
@@ -193,7 +207,7 @@ impl IrqContext<'_> {
 impl Drop for IrqContext<'_> {
     fn drop(&mut self) {
         // Spurious IRQs don't need EOI
-        if self.is_spurious() { panic!("Wtf"); return; }
+        if self.is_spurious() { return; }
 
         // No other IRQs are running at the moment because self.pic is &mut
         // (and there is only one PIC in the machine so it's boom boom otherwise)
@@ -201,3 +215,7 @@ impl Drop for IrqContext<'_> {
         if self.irq >= 8 { self.pic.send_eoi_slave(); } // cascade
     }
 }
+
+pub static PIC: SpinLazyLock<SpinLock<Pic8259>> = SpinLazyLock::new(|| {
+    SpinLock::new(Pic8259::take().expect("PIC is stolen"))
+});

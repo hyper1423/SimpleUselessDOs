@@ -19,19 +19,20 @@ macro_rules! dupe {
 }
 
 macro_rules! enum_with_match {
-    ($(#[$attr:meta])* pub enum $enum_name:ident { $($name:ident $(= $value:expr)?),* $(,)? }) => {
+    (Repr($T:ty); $(#[$attr:meta])* pub enum $enum_name:ident { $($name:ident $(= $value:expr)?),* $(,)? }) => {
         $(#[$attr])*
+        #[repr($T)]
         pub enum $enum_name {
             $($name $(= $value)?),*
         }
 
         impl $enum_name {
             #[allow(nonstandard_style)]
-            pub const fn try_from_usize(value: usize) -> Result<Self, ()> {
-                $(const $name: usize = $enum_name::$name as usize;)*
+            pub const fn try_from_repr(value: $T) -> Result<Self, $T> {
+                $(const $name: $T = $enum_name::$name as $T;)*
                 match value {
                     $($name => Ok($enum_name::$name),)*
-                    _ => Err(()),
+                    _ => Err(value),
                 }
             }
         }

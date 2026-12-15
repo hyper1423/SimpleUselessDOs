@@ -75,7 +75,7 @@ pub mod vga {
 
     /// UB if offset is out of bounds
     pub unsafe fn write_unchecked(offset: usize, entry: VgaEntry) {
-        if offset >= 10 { for _ in 0..100000 {} }
+        if offset >= 10 { for _ in 0..10000 {} }
         // SAFETY: upheld by caller
         unsafe { core::ptr::write_volatile(VGA_BUFFER.wrapping_add(offset), entry) };
     }

@@ -1,4 +1,4 @@
-use core::{alloc::Layout, marker::PhantomData, mem::{ManuallyDrop, MaybeUninit, align_of_val_raw, offset_of}, ops::{Deref, DerefMut}, ptr::{self, NonNull}, sync::atomic::{self, AtomicUsize, Ordering::{Acquire, Relaxed, Release}}};
+use core::{alloc::Layout, cell::UnsafeCell, marker::PhantomData, mem::{ManuallyDrop, MaybeUninit, align_of_val_raw, offset_of}, ops::{Deref, DerefMut}, ptr::{self, NonNull}, sync::atomic::{self, AtomicUsize, Ordering::{Acquire, Relaxed, Release}}};
 
 #[derive(Debug)]
 pub struct FixedBox<T: ?Sized> {
@@ -89,6 +89,8 @@ macro_rules! unsize {
 }
 
 pub(crate) use unsize;
+
+use crate::utils::sync::UnsafeSync;
 
 /// Arcnights!
 #[derive(Debug)]
@@ -259,4 +261,41 @@ impl<P: Deref> Deref for MaybeOwned<'_, P> {
             Self::Owned(ptr) => ptr.deref(),
         }
     }
+}
+
+// macro_rules! static_arc {
+//     (static $name:ident : $T:ty = $v:expr => $fnname:ident;) => {
+//         // use core::mem::MaybeUninit;
+//         static $name: core::mem::MaybeUninit<$T> = core::mem::MaybeUninit::uninit();
+//         fn $fnname() -> FixedArc<
+//     };
+// }
+
+// static_arc! {
+//     static ASDF: i32 = 0 => arccc;
+// }
+
+#[macro_export]
+macro_rules! leak_to_static {
+    ($T:ty, $v:expr) => {{
+        use core::mem::MaybeUninit;
+        use $crate::utils::sync::UnsafeSync;
+
+        let v = $v;
+
+        static _STORE: UnsafeSync<MaybeUninit<$T>> = UnsafeSync::new(MaybeUninit::uninit());
+        unsafe { (*_STORE.get()).write(v); }
+
+        unsafe { (*_STORE.get()).assume_init_mut() }
+    }};
+}
+
+pub use leak_to_static;
+
+fn aaaaaaa() {
+    let a = 1;
+    let b: &'static mut u32 = leak_to_static!(u32, a);
+
+    static AAA: UnsafeSync<MaybeUninit<u32>> = UnsafeSync::new(MaybeUninit::uninit());
+    unsafe { *AAA.get() }.write(a);
 }

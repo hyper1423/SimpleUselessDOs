@@ -1,6 +1,6 @@
 use core::mem::replace;
 
-use crate::{arch::x86_64::{asm::*, gdt::GdtUnsized, interrupts::idt::Idt, sync::{IrqLockGuard, IrqSpinLock}}, io::log, utils::{mem::{FixedArc, MaybeOwned}, sync::{LockGuard, SpinLazyLock, SpinLock, }}};
+use crate::{arch::x86_64::{asm::*, gdt::GdtUnsized, interrupts::idt::Idt}, interrupt::sync::IrqLockGuard, io::log, utils::{mem::{FixedArc, MaybeOwned}, sync::{LockGuard, SpinLazyLock, SpinLock, }}};
 
 /// Everything a CPU needs to know
 #[derive(Debug)]
@@ -71,6 +71,7 @@ pub fn current_cpu() -> IrqLockGuard<'static, CpuCore> {
     IrqLockGuard::lock_and_upgrade(&CPU0)
 }
 
+/// preemption guard also needed
 pub fn current_cpu_irq_unlocked() -> LockGuard<'static, CpuCore> {
     CPU0.lock()
 }

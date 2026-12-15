@@ -18,6 +18,7 @@ pub fn init_interrupts() -> InitState {
     // SAFETY: we've just created this IDT
     unsafe { current_cpu().idtr.set(idt); }
     
+    /*
     let mut pic = pic::Pic8259::take().expect("PIC8259 must not have been taken");
     // interrupts 0-31 are reserved, so let's shift them
     
@@ -32,7 +33,7 @@ pub fn init_interrupts() -> InitState {
     
     // SAFETY: we've remapped PIC to not overlap with CPU exceptions
     unsafe { current_cpu().enable_irq(); }
-    
+    */
     InitState {
     //     // idt_state,
     //     pic,
