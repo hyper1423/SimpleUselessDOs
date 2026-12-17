@@ -1,6 +1,6 @@
 pub mod io;
 
-use crate::{arch, drivers::{self, ps2::keyboard::Ps2Keyboard, vga::{VgaTextMode, VgaTty}}, io::{Write as _, buffer::BufWriter, log}, leak_to_static, utils::{mem::FixedArc, sync::{LockGuard, SpinLazyLock, SpinLock, SpinOnceLock}}};
+use crate::{arch, drivers::{self, ps2::keyboard::Ps2Keyboard, vga::{VgaTextMode, VgaTty}}, io::{Write as _, buffer::BufWriter, log, scancode::KeyReader}, leak_to_static, utils::{mem::FixedArc, sync::{LockGuard, SpinLazyLock, SpinLock, SpinOnceLock}}};
 
 static STDOUT_DEVICE: SpinLazyLock<SpinLock<VgaTty>> = SpinLazyLock::new(|| {
     drivers::vga::init();
@@ -27,6 +27,7 @@ pub fn init() -> arch::current::ArchState {
     drivers::ps2::init();
 
     static KEYBOARD_STATE: SpinLock<Ps2Keyboard> = SpinLock::new(Ps2Keyboard::new());
+    static SCANCODE_READER: SpinLock<KeyReader> = SpinLock::new(KeyReader::new());
     static WRITER: SpinOnceLock<SpinLock<BufWriter>> = SpinOnceLock::new();
     let (writer, reader) = crate::io::buffer::new_stream();
     WRITER.set(SpinLock::new(writer)).unwrap();
@@ -34,8 +35,12 @@ pub fn init() -> arch::current::ArchState {
     drivers::pic::get_irq_table()[0].replace(|_| {});
     drivers::pic::get_irq_table()[1].replace(|_| {
         let Some(key) = KEYBOARD_STATE.lock().read_key() else { return };
-        if !key.is_ascii() { return; }
-        unsafe { WRITER.get_unchecked() }.lock().write(&[key.to_ascii().unwrap()]).expect("Write failed");
+
+        let Some(ch) = SCANCODE_READER.lock().consume(key) else { return; };
+        let mut buf = [0u8; 4];
+
+        // SAFETY: we just init WRITER before
+        unsafe { WRITER.get_unchecked() }.lock().write(ch.encode_utf8(&mut buf).as_bytes()).expect("Write failed");
     });
 
     extern crate alloc;

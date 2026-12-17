@@ -15,13 +15,17 @@
 - [ ] Per-CPU storage
   - [x] IDTR, GDTR
   - [ ] Actual GS storage
-- [ ] Interrupts
+- [x] Interrupts
   - [x] IDT rework
   - [x] PS/2 keyboard
-- [ ] `stdin`
+- [x] `stdin`
 - [ ] GDT rework
 - [ ] Memory allocator
-- [ ] Shell
+  - [x] Bump (temporary)
+  - [ ] Some real allocator
+- [x] Shell
+  - [ ] Filesystem
+- [ ] Paging
 - [ ] Task scheduling
 - [ ] Maybe ARM support later
 

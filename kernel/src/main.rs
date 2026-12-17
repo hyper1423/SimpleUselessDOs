@@ -6,7 +6,7 @@ pub use sudo;
 
 use core::{arch::asm, fmt::Write, mem::ManuallyDrop};
 // use sudo::arch::default::{self, IntGuard};
-use sudo::{io::{self, BufRead as _, Read, log}, machine};
+use sudo::{io::{self, BufRead as _, Read, log}, machine, submodules};
 
 #[unsafe(no_mangle)]
 fn _start() -> ! {
@@ -16,30 +16,15 @@ fn _start() -> ! {
     io::set_stdout(Box::new(machine::current::stdout_device()));
 
     log::warn!("Warning? Don't worry");
-    // log::info!("{:?}", );
-    let mut foo: u64 = 1;
-    let mut bar: u64 = 2;
-    let mut vec = alloc::vec![&raw mut foo, &raw mut bar];
-    for i in 0..100000 {
-        vec.push((&raw mut foo).wrapping_add(i));
-        // vec[0] = ;
-        // log::info!("{:?}", vec);
-    }
 
     let mut state = machine::current::init();
 
-    // machine::current::test(&mut state);
     machine::current::test();
-    // state.idt_state.get_idt_mut().unwrap().
-    // panic!();
+    submodules::shell::main().unwrap();
+
+    log::error!("Nothing running rn");
     loop {
-        // let a = IntGuard::new(());
-        let mut buf = alloc::string::String::new();
-        io::stdin().read_line(&mut buf).unwrap();
-        log::info!("{:?}", buf);
         core::hint::spin_loop();
-        // for _ in 0..10000000 {}
-        // drop(a);
     }
 }
 

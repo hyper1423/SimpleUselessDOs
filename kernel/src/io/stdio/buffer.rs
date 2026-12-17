@@ -22,7 +22,8 @@ impl io::Write for BufWriter {
         // log::warn!("write");
         for b in buf {
             self.buf.push(*b);
-            if *b == b'\n' { self.flush()?; }
+            // if *b == b'\n' { self.flush()?; }
+            self.flush()?;
         }
         Ok(buf.len())
     }

@@ -346,4 +346,85 @@ impl ScanCode {
             _ => None,
         }
     }
+
+    pub fn to_shifted_ascii(&self) -> Option<u8> {
+        match self {
+            ScanCode::Num1KeyDown => Some(b'!'),
+            ScanCode::Num2KeyDown => Some(b'@'),
+            ScanCode::Num3KeyDown => Some(b'#'),
+            ScanCode::Num4KeyDown => Some(b'$'),
+            ScanCode::Num5KeyDown => Some(b'%'),
+            ScanCode::Num6KeyDown => Some(b'^'),
+            ScanCode::Num7KeyDown => Some(b'&'),
+            ScanCode::Num8KeyDown => Some(b'*'),
+            ScanCode::Num9KeyDown => Some(b'('),
+            ScanCode::Num0KeyDown => Some(b')'),
+            ScanCode::MinusKeyDown => Some(b'_'),
+            ScanCode::EqualKeyDown => Some(b'+'),
+            ScanCode::QKeyDown => Some(b'Q'),
+            ScanCode::WKeyDown => Some(b'W'),
+            ScanCode::EKeyDown => Some(b'E'),
+            ScanCode::RKeyDown => Some(b'R'),
+            ScanCode::TKeyDown => Some(b'T'),
+            ScanCode::YKeyDown => Some(b'Y'),
+            ScanCode::UKeyDown => Some(b'U'),
+            ScanCode::IKeyDown => Some(b'I'),
+            ScanCode::OKeyDown => Some(b'O'),
+            ScanCode::PKeyDown => Some(b'P'),
+            ScanCode::SquareBracketLeftKeyDown => Some(b'{'),
+            ScanCode::SquareBracketRightKeyDown => Some(b'}'),
+            ScanCode::AKeyDown => Some(b'A'),
+            ScanCode::SKeyDown => Some(b'S'),
+            ScanCode::DKeyDown => Some(b'D'),
+            ScanCode::FKeyDown => Some(b'F'),
+            ScanCode::GKeyDown => Some(b'G'),
+            ScanCode::HKeyDown => Some(b'H'),
+            ScanCode::JKeyDown => Some(b'J'),
+            ScanCode::KKeyDown => Some(b'K'),
+            ScanCode::LKeyDown => Some(b'L'),
+            ScanCode::SemicolonKeyDown => Some(b':'),
+            ScanCode::SingleQuoteKeyDown => Some(b'"'),
+            ScanCode::BacktickKeyDown => Some(b'~'),
+            ScanCode::BackslashKeyDown => Some(b'|'),
+            ScanCode::ZKeyDown => Some(b'Z'),
+            ScanCode::XKeyDown => Some(b'X'),
+            ScanCode::CKeyDown => Some(b'C'),
+            ScanCode::VKeyDown => Some(b'V'),
+            ScanCode::BKeyDown => Some(b'B'),
+            ScanCode::NKeyDown => Some(b'N'),
+            ScanCode::MKeyDown => Some(b'M'),
+            ScanCode::CommaKeyDown => Some(b'<'),
+            ScanCode::PeriodKeyDown => Some(b'>'),
+            ScanCode::SlashKeyDown => Some(b'?'),
+            _ => self.to_ascii(),
+        }
+    }
+}
+
+
+
+
+#[derive(Debug)]
+pub struct KeyReader {
+    shifted: u8,
+}
+
+impl KeyReader {
+    pub const fn new() -> Self { Self { shifted: 0 } }
+
+    pub fn consume(&mut self, code: ScanCode) -> Option<char> {
+        match code {
+            ScanCode::LeftShiftKeyDown | ScanCode::RightShiftKeyDown => self.shifted += 1,
+            ScanCode::LeftShiftKeyUp | ScanCode::RightShiftKeyUp => self.shifted -= 1,
+            code if code.is_ascii() => {
+                return if self.shifted > 0 {
+                    Some(code.to_shifted_ascii().unwrap() as char)
+                } else {
+                    Some(code.to_ascii().unwrap() as char)
+                }
+            }
+            _ => {},
+        }
+        None
+    }
 }

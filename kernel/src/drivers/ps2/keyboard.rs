@@ -15,7 +15,7 @@ pub struct Ps2Keyboard {
 
 impl Ps2Keyboard {
     pub const fn new() -> Self {
-        Self { current: 0, pending: 1 }
+        Self { current: 0, pending: 1, }
     }
 
     pub fn read_key(&mut self) -> Option<ScanCode> {
