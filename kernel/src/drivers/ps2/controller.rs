@@ -148,8 +148,8 @@ impl Ps {
 
         let mut res = 0;
         while l <= r {
-            if (l & 1) == 0 { res += self.tree[l]; l += 1; }
-            if (r & 1) == 1 { res += self.tree[r]; r -= 1; }
+            if (l & 1) == 1 { res += self.tree[l]; l += 1; }
+            if (r & 1) == 0 { res += self.tree[r]; r -= 1; }
             l >>= 1; r >>= 1;
         }
 

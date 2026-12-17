@@ -21,8 +21,10 @@ pub struct SpinLock<T: ?Sized> {
     inner: UnsafeCell<T>,
 }
 
+// For explanations see this
+// https://doc.rust-lang.org/std/sync/struct.Mutex.html#impl-Send-for-Mutex%3CT%3E
+unsafe impl<T: ?Sized + Send> Send for SpinLock<T> {}
 unsafe impl<T: ?Sized + Send> Sync for SpinLock<T> {}
-unsafe impl<T: ?Sized> Send for SpinLock<T> {}
 
 impl<T> SpinLock<T> {
     pub const fn new(inner: T) -> Self {

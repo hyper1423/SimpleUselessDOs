@@ -100,18 +100,36 @@ load_elf:
 
     mov rcx, [rdi + p_filesz]
 
-; while (rcx > 0)
+; for (rcx; rcx > 8; rcx -= 8)
+    cmp rcx, 8
+    jg .loop_ph.load.transfer.end ; if <8 bytes to load, skip the bulk load
 .loop_ph.load.transfer:
     ; [rsi] -> [rdx]
     mov rax, [rsi]
     mov [rdx], rax
 
     ; increment
+    add rsi, 8
+    add rdx, 8
+
+    sub rcx, 8
+    cmp rcx, 8
+    jge .loop_ph.load.transfer
+.loop_ph.load.transfer.end:
+    
+; for (rcx; rcx > 0; rcx--)
+    test rcx, rcx
+    jz .loop_ph.load.transfer2.end ; if no bytes to load, skip
+.loop_ph.load.transfer2:
+    mov al, [rsi]
+    mov [rdx], al
+
     inc rsi
     inc rdx
 
-    loop .loop_ph.load.transfer
-
+    dec rcx
+    jnz .loop_ph.load.transfer2
+.loop_ph.load.transfer2.end:
 
     ; zero fill the remaining (p_memsz - p_filesz) bytes
     mov rcx, [rdi + p_memsz]
